@@ -12,12 +12,15 @@ section { margin-top: 4rem }
 .text { max-width: 42rem; text-wrap: balance }
 small, footer { font-size: 1rem }
 .name { font: 7rem/.8 Parts, serif; margin: 1rem 0 1.5rem }
-.whole { font: min((100vw - 3rem) / 3.04, 20rem)/.8 Monolith, serif; margin: .5rem 0 2rem; white-space: nowrap }
+.whole { font: min((100vw - 3rem) / 3.04, 20rem)/.8 Monolith, serif; margin: .5rem 0 1.5rem; white-space: nowrap }
+.top { display: grid; gap: 1.5rem 2rem; align-items: center }
+.top > * { min-width: 0 }
 
 header, nav, footer, form { display: flex; gap: .5rem 1.75rem }
 header, footer { flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 1rem 0 }
 header { border-bottom: 1px solid #bbb }
 header > a { font: 1.75rem/1 Monolith, serif; color: black; text-decoration: none }
+nav { margin-left: auto }
 nav [aria-current] { color: black; font-weight: bold; text-decoration: none }
 footer { border-top: 1px solid #bbb; margin-top: 4rem; padding-bottom: 2rem }
 footer p { margin: 0 }
@@ -38,7 +41,7 @@ button { width: 9rem }
 .tags [aria-current] { background: #fe8; color: black }
 
 video, .picture { display: block; box-sizing: border-box; max-width: 100%; height: auto }
-video { width: 100%; margin-top: 2rem }
+video { width: 100% }
 .picture { border: 1px solid #bbb }
 .icon { object-fit: contain; vertical-align: middle }
 .about { white-space: pre-line }
@@ -73,3 +76,4 @@ dd { margin: 0 0 .75rem; overflow-wrap: anywhere }
 @media (hover: none) { .search kbd { display: none } }
 @media (max-width: 30rem) { body { padding: 0 1rem } .whole { font-size: calc((100vw - 2rem) / 3.04) } .name { font-size: 5.5rem } nav { gap: 1.1rem } .bar .tags a { margin: 0 .75rem 0 0 } button { width: 8rem } }
 @media (min-width: 45rem) { .few { grid-template-columns: 1fr 1fr } .how { grid-template-columns: 14rem 1fr } .part { grid-template-columns: 1fr 14rem } }
+@media (min-width: 50rem) { .top { grid-template-columns: 1fr 1fr } .whole { font-size: min((50vw - 2.5rem) / 3.04, 9.7rem) } }
