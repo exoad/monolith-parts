@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.parse import quote, urljoin, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check import card, cards, places as files, plain, safe, twice
+from check import card, cards, places as files, safe, spot, twice
 
 SIZE = {"icon": 200_000, "picture": 2_000_000}
 KEYS = "repo", "icon", "picture", "site"
@@ -132,8 +132,8 @@ def remote(address):
     return ("-c", f"http.curloptResolve={host}:{PORT}:" + (f"[{ip}]" if ":" in ip else ip)), final
 
 
-def repository(address):
-    """It must answer `git ls-remote` without a login, hold something, and have a README at the top."""
+def repository(address, path=""):
+    """It must answer `git ls-remote` without a login, hold something, and have a README at the top, or in the folder path."""
     pin, final = remote(address)
     if not git(*pin, "ls-remote", "--", final).strip():
         raise Bad("is empty. Push your code first.")
@@ -143,8 +143,13 @@ def repository(address):
             names = git("-C", folder + "/x", "ls-tree", "--name-only", "HEAD").splitlines()
         except Bad:
             raise Bad("has no files on its main branch. Push your code there.") from None
+        if path:
+            try:
+                names = git("-C", folder + "/x", "ls-tree", "--name-only", "HEAD:" + path).splitlines()
+            except Bad:
+                raise Bad(f"has no folder {path} on its main branch. Correct path, or push the folder.") from None
     if not any(re.match(r"readme(\.|$)", name, re.I) for name in names):
-        raise Bad("has no README at the top. Add a README.md that says how an agent puts the part in.")
+        raise Bad(f"has no README {'in ' + path if path else 'at the top'}. Add a README.md that says how an agent puts the part in.")
 
 
 VERSION = re.compile(r"v?(\d{1,9}(?:\.\d{1,9})*)([-+.]?[A-Za-z][A-Za-z0-9.+-]*)?")
@@ -157,14 +162,23 @@ def order(tag):
             [(x.isdigit(), int(x) if x.isdigit() else 0, x) for x in re.findall(r"\d+|\D+", more or "")], tag)
 
 
-def version(address):
-    """(the newest tag that is a version, else the short commit; its day as 2026-12-27 or ""), or None if nobody answers."""
+def day(commit):
+    return time.strftime("%Y-%m-%d", time.gmtime(int(commit)))
+
+
+def version(address, path="", name=""):
+    """(the newest tag that is a version, else the short commit; its day as 2026-12-27 or ""), or None if nobody answers.
+    With path, of that folder: the newest tag NAME-1.2 or NAME/1.2, else its last commit, else that of the repository."""
     try:
         pin, final = remote(address)
         rows = [row.split("\t") for row in git(*pin, "ls-remote", "--", final, "HEAD", "refs/tags/*", seconds=20).splitlines()]
         tags = {name.removeprefix("refs/tags/") for _, name in rows if name.startswith("refs/tags/")}
-        tag = max((x for x in tags if len(x) <= 20 and VERSION.fullmatch(x)), key=order, default=None)
-        said = tag or next(commit for commit, name in rows if name == "HEAD")[:7]
+        mine = {x[len(name) + 1:]: x for x in tags if path and x.startswith((name + "-", name + "/"))}
+        said = max((x for x in mine if len(x) <= 20 and VERSION.fullmatch(x)), key=order, default=None)
+        if path and not said and (last := touched(pin, final, path)):
+            return last
+        tag = mine[said] if said else max((x for x in tags if len(x) <= 20 and VERSION.fullmatch(x)), key=order, default=None)
+        said = said or tag or next(commit for commit, name in rows if name == "HEAD")[:7]
         if not tag and not re.fullmatch("[0-9a-f]{7}", said):
             return None
     except (Bad, OSError, ValueError, StopIteration):
@@ -173,19 +187,48 @@ def version(address):
         with tempfile.TemporaryDirectory() as folder:
             git(*pin, "clone", "-q", "--bare", "--depth=1", "--filter=tree:0", "--no-tags", *(["--branch=" + tag] if tag else []), "--", final, folder + "/x", seconds=20)
             commit = git("-C", folder + "/x", "cat-file", "commit", "HEAD")
-        return said, time.strftime("%Y-%m-%d", time.gmtime(int(re.search(r"^committer .* (\d{9,10}) [+-]\d{4}$", commit, re.M)[1])))
+        return said, day(re.search(r"^committer .* (\d{9,10}) [+-]\d{4}$", commit, re.M)[1])
     except (Bad, OSError, TypeError):
         return said, ""
 
 
-HOSTS = {"github.com": ("GitHub", "/archive/HEAD.zip"), "codeberg.org": ("Codeberg", "/archive/HEAD.zip"),
-         "gitlab.com": ("GitLab", "/-/archive/HEAD/{name}-HEAD.zip")}  # where a repository can be had as one file
+def touched(pin, final, path):
+    """(the short commit that last changed a folder, its day), or None if that takes too long. No file is fetched, only their names."""
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            git(*pin, "clone", "-q", "--bare", "--filter=blob:none", "--no-tags", "--single-branch", "--", final, folder + "/x", seconds=20)
+            found = re.fullmatch(r"([0-9a-f]{7})[0-9a-f]* (\d{9,10})", git("-C", folder + "/x", "log", "-1", "--format=%H %ct", "HEAD", "--", path).strip())
+        return (found[1], day(found[2])) if found else None
+    except (Bad, OSError):
+        return None
+
+
+BASE, INSIDE_BASE = "https://github.com/exoad/monolith-beta", "monolith/pieces"  # Mono as shipped
+
+
+def base():
+    """{name: source} of every piece of Mono, from its main branch. Only read, never run."""
+    pin, final = remote(BASE)
+    with tempfile.TemporaryDirectory() as folder:
+        git(*pin, "clone", "-q", "--depth=1", "--no-tags", "--", final, folder + "/x")
+        files = sorted(Path(folder, "x", INSIDE_BASE).glob("*.py"))
+        return {x.stem: x.read_text("utf-8") for x in files if re.fullmatch("[a-z0-9_]{1,40}", x.stem) and x.is_file() and not x.is_symlink()}
+
+
+HOSTS = {"github.com": ("GitHub", "/archive/HEAD.zip", "/tree/HEAD/"), "codeberg.org": ("Codeberg", "/archive/HEAD.zip", "/src/HEAD/"),
+         "gitlab.com": ("GitLab", "/-/archive/HEAD/{name}-HEAD.zip", "/-/tree/HEAD/")}  # a repository as one file, and a folder in it
 
 
 def host(address):
     """The name of the place where a repository is."""
     name = urlsplit(address).hostname
     return HOSTS.get(name, (name,))[0]
+
+
+def inside(address, path):
+    """The page of a folder in a repository, or that of the repository where we do not know how."""
+    place = urlsplit(address).hostname
+    return address.rstrip("/").removesuffix(".git") + HOSTS[place][2] + path if path and place in HOSTS else address
 
 
 def download(address):
@@ -201,10 +244,10 @@ def download(address):
     return file if status == 200 and data.startswith(b"PK") else None
 
 
-def ask(key, address):
+def ask(key, address, path=""):
     """None, or what is wrong with this address."""
     try:
-        repository(address) if key == "repo" else page(address) if key == "site" else image(address, SIZE[key])
+        repository(address, path) if key == "repo" else page(address) if key == "site" else image(address, SIZE[key])
     except Bad as error:
         return str(error)
     except Exception as error:
@@ -225,14 +268,14 @@ def pr(folder):
         return wrong | {"pull-request": ["These are more than 10 cards. Send them in smaller pull requests."]}
     everyone = {}
     for place in files(folder):
-        if repo := card(folder, place)[0].get("repo"):
-            everyone.setdefault(plain(repo), []).append(place)
+        if where := spot(card(folder, place)[0]):
+            everyone.setdefault(where, []).append(place)
     for name in mine:
         data, mistakes = card(folder, name)
-        same = [x for x in everyone.get(plain(data.get("repo", "")), []) if x != name]
+        same = [x for x in everyone.get(spot(data), []) if x != name]
         mistakes += [twice(same[0])] if same else []
         if not any("blocked list" in x for x in mistakes):
-            mistakes += [f"{key} {said}" for key in KEYS if key in data and (said := ask(key, data[key]))]
+            mistakes += [f"{key} {said}" for key in KEYS if key in data and (said := ask(key, data[key], data.get("path", "")))]
         if mistakes:
             wrong[name] = mistakes
     return wrong
@@ -243,7 +286,7 @@ def week(state):
     before, now = json.loads(state.read_text()) if state.exists() else {}, {}
     for data in cards()[0]:
         for key in KEYS:
-            if key in data and (said := ask(key, data[key])):
+            if key in data and (said := ask(key, data[key], data.get("path", ""))):
                 at = f"{data['full']} {key} {data[key]}"
                 now[at] = [before.get(at, [0])[0] + 1, said]
                 print(at, *now[at])

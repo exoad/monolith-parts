@@ -20,6 +20,7 @@ Share my memory part. Follow https://mono.exoad.net/parts/llms.txt
 ```
 
 Or by hand: put the code in a public repository of yours, fork this one, add `parts/OWNER/NAME.toml`, with your account as OWNER, send a pull request.
+Several parts in one repository: each has a card, and `path` in it names the folder.
 A check says what is wrong with the card. [llms.txt](llms.txt) has every step, and a card with all fields.
 
 No git? [Fill in the form](https://github.com/exoad/monolith-parts/issues/new?template=part.yml); the card is then added by hand.

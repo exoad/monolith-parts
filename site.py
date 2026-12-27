@@ -1,14 +1,14 @@
 """Makes the pages from the cards: python3 site.py [WHERE TO]. Needs Python 3.11 or newer.
 A card with a mistake is left out, and a picture that does not come is left out; the rest is built."""
-import base64, hashlib, html, shutil, subprocess, sys
+import ast, base64, hashlib, html, keyword, re, shutil, subprocess, sys
 from datetime import date
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-from check import HERE, cards, safe
-from links import SIZE, Bad, download, host, image, version
+from check import BADGES, HERE, cards, safe
+from links import BASE, INSIDE_BASE, SIZE, Bad, base, download, host, image, inside, version
 
 SITE, LIST = "https://mono.exoad.net", "https://github.com/exoad/monolith-parts"
 STYLE = "\n" + (HERE / "style.css").read_text("utf-8")  # the main page has the same text
@@ -29,7 +29,15 @@ const copy = b => {
     timer = setTimeout(() => line.textContent = text, 5000)
   }
 }
+const code = b => {
+  b.hidden = false
+  b.onclick = async () => {
+    b.textContent = await navigator.clipboard.writeText(b.parentElement.querySelector("code").textContent).then(() => "copied", () => "not copied")
+    setTimeout(() => b.textContent = "copy", 2000)
+  }
+}
 all("[data-copy]").forEach(copy)
+all(".code button").forEach(code)
 if (!q) {  // the page of a part. It may have been opened as a panel before a reload: then the way back needs the list
   const here = location.pathname
   onpopstate = () => location.pathname !== here && location.reload()
@@ -39,15 +47,14 @@ if (q) {
   const list = document.querySelector("#all"), key = q.form.querySelector("kbd"), panel = document.querySelector(".panel")
   const link = li => li.querySelector("a")
   const cards = all("#all > li").map(li => [li, plain(li.dataset.text), plain(link(li).textContent)]), count = document.querySelector("#count")
-  const words = () => plain(q.value).split(/\\s+/).filter(Boolean), total = count.textContent
+  const words = () => plain(q.value).split(/\\s+/).filter(Boolean), base = li => li.classList.contains("base")
   let typing = 0, timer
   const show = () => {
     const w = words()
-    let hits = 0
     const was = new Map(cards.filter(([li]) => !li.hidden).map(([li]) => [li, li.getBoundingClientRect()]))
-    for (const [li, text] of cards) hits += !(li.hidden = !w.every(x => text.includes(x)))
+    for (const [li, text] of cards) li.hidden = !w.every(x => text.includes(x))
     const named = cards.filter(([, , name]) => w.length && w.every(x => name.includes(x)))  // these come first
-    const order = [...named, ...cards.filter(x => !named.includes(x))].map(([li]) => li)
+    const order = [...named, ...cards.filter(x => !named.includes(x))].map(([li]) => li).sort((a, b) => base(a) - base(b))
     if (order.some((li, i) => li !== list.children[i])) list.append(...order)
     for (const [li] of cards) {
       if (li.hidden) continue
@@ -70,8 +77,9 @@ if (q) {
       }
       CSS.highlights.set("hit", new Highlight(...marks))
     }
-    count.textContent = w.length ? hits + " of " + total : total
-    document.querySelector("#none").hidden = hits > 0
+    const seen = order.filter(li => !li.hidden), own = seen.filter(base).length, theirs = seen.length - own
+    count.textContent = [theirs || !own ? theirs + (theirs === 1 ? " part" : " parts") : "", own ? own + " base" : ""].filter(Boolean).join(", ")
+    document.querySelector("#none").hidden = seen.length > 0
     for (const a of all(".tags a")) w.includes(a.textContent) ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")
   }
   const keep = how => {
@@ -91,7 +99,7 @@ if (q) {
   }
 
   // the panel: the address is that of the part while it is open, and its contents are those of its own page
-  const part = () => (location.pathname.match(/^\\/parts\\/([a-z0-9-]+\\/[a-z0-9-]+)\\/$/) || [])[1]
+  const part = () => (location.pathname.match(/^\\/parts\\/([a-z0-9-]+\\/[a-z0-9_-]+)\\/$/) || [])[1]
   const title = document.title, inside = panel.querySelector("#inside"), pages = new Map()
   let open  // the card that belongs to it
   const load = to => {
@@ -116,6 +124,8 @@ if (q) {
     document.title = name + " · Parts · Monolith"
     inside.replaceChildren(document.importNode(page, true))
     inside.querySelectorAll("[data-copy]").forEach(copy)
+    inside.querySelectorAll(".code button").forEach(code)
+    panel.querySelector("#third").hidden = base(li)
     for (const [b, by] of [["#before", -1], ["#after", 1]]) panel.querySelector(b).disabled = !near(by)
     was?.classList.remove("on")
     li.classList.add("on")
@@ -138,7 +148,7 @@ if (q) {
   panel.oncancel = event => { event.preventDefault(); aside(() => panel.close()) }
   panel.onclick = event => { if (event.target === panel && event.clientX < panel.getBoundingClientRect().left) aside(() => panel.close()) }
   panel.onkeydown = event => {
-    if (event.target.matches("input") || event.ctrlKey || event.metaKey || event.altKey) return
+    if (event.target.matches("input, .lines") || event.ctrlKey || event.metaKey || event.altKey) return
     if (event.key === "ArrowLeft") go(-1)
     if (event.key === "ArrowRight") go(1)
   }
@@ -149,7 +159,12 @@ if (q) {
     open?.classList.remove("on")
     open = null
   }
-  list.onpointerover = list.onfocusin = event => { const li = event.target.closest(".card"); if (li) load(link(li).pathname).catch(() => {}) }
+  let soon  // the pointer rests on a row: get its page now
+  list.onpointerover = list.onfocusin = event => {
+    const li = event.target.closest(".card")
+    clearTimeout(soon)
+    if (li) soon = setTimeout(() => load(link(li).pathname).catch(() => {}), 80)
+  }
 
   // the arrows go from card to card
   list.onkeydown = event => {
@@ -210,7 +225,53 @@ def sha(text):
     return "'sha256-" + base64.b64encode(hashlib.sha256(text.encode()).digest()).decode() + "'"
 
 
-def page(path, title, about, body):
+# what gets a color in the code of a piece; the names are classes in style.css
+COLORS = re.compile(r"""(?P<str>\b[rbfuRBFU]{1,2}(?=["'])(?:QUOTED)|(?:QUOTED))|(?P<note>\#[^\n]*)|(?P<key>\b(?:WORDS)\b)|(?P<num>\b(?:\d[\w.]*|True|False|None)\b)|(?P<call>\b\w+(?=\())"""
+                    .replace("QUOTED", r'''"{3}(?:[^\\]|\\[\s\S])*?"{3}|\'{3}(?:[^\\]|\\[\s\S])*?\'{3}|"(?:[^"\\\n]|\\[\s\S])*"|\'(?:[^\'\\\n]|\\[\s\S])*\'''')
+                    .replace("WORDS", "|".join(x for x in keyword.kwlist if x.islower())))
+
+
+def colored(code):
+    """Python as HTML. Only spans are added, so that what is copied stays the plain text."""
+    out, at = [], 0
+    for found in COLORS.finditer(code):
+        out += [e(code[at:found.start()], False), f'<span class="{found.lastgroup}">{e(found[0], False)}</span>']
+        at = found.end()
+    return "".join(out) + e(code[at:], False)
+
+
+def says(source):
+    """What a piece does, from the beginning of its docstring: its first sentence, at most 80 characters, cut where a clause ends."""
+    text = " ".join((ast.get_docstring(ast.parse(source)) or "").split("\n\n")[0].split())
+    text = re.split(r"(?<=[.!?]) ", text)[0].rstrip(".")
+    if len(text) <= 80:
+        return text
+    ends = [text[:x.start()] for x in re.finditer(r"[:;,] ", text[:82])]
+    whole = [x for x in ends if len(x) >= 20 and x.count("(") == x.count(")") and x.count("`") % 2 == 0]
+    colon = [x for x in whole if text[len(x)] in ":;"]
+    return (colon or whole or [text[:79].rsplit(" ", 1)[0] + "…"])[-1]
+
+
+def pieces():
+    """The pieces of Mono as parts of the owner monolith. None when their repository does not answer: the rest is built."""
+    try:
+        sources, now = base(), version(BASE)
+    except (Bad, OSError, UnicodeError) as error:
+        print(f"built without the pieces of Mono: the repository {error}")
+        return []
+    out = []
+    for name, source in sources.items():
+        try:
+            does = says(source).replace("|", "/") or "A piece of Mono"
+        except (SyntaxError, ValueError, RecursionError) as error:
+            print(f"left out monolith/{name}: {type(error).__name__}")
+            continue
+        out.append({"by": "monolith", "name": name, "full": f"monolith/{name}", "does": does, "repo": BASE, "path": f"{INSIDE_BASE}/{name}.py",
+                    "license": "Apache-2.0", "tags": ["base"], "version": now, "source": source, "files": {}, "zip": None})
+    return out
+
+
+def page(path, title, about, body, third=True):
     links = "".join(f'<a href="{to}"{" aria-current=true" * (to == "/parts/")}>{word}</a>' for to, word in NAV)
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -233,7 +294,7 @@ def page(path, title, about, body):
 {body}
 </main>
 <footer>
-<p class="all"><small>{THIRD}</small></p>
+{f'<p class="all"><small>{THIRD}</small></p>' if third else ""}
 <p>For agents: <a href="/parts/llms.txt">the steps</a>, <a href="/parts.txt">the list</a></p>
 <p><i>site made with zero bullshit</i></p>
 </footer>
@@ -270,11 +331,16 @@ def tags(names):
     return " ".join(f'<a href="/parts/?q={name}">{name}</a>' for name in names)
 
 
+def badges(part):
+    """Tags that stand as a chip, where others have their version."""
+    return " ".join(f"<code>{x}</code>" for x in part.get("tags", []) if x in BADGES)
+
+
 def fetched(part, out):
     """Put the icon and the picture of a part beside its page, and find out its version and whether there is a zip."""
     folder, part["files"] = out / "parts" / part["full"], {}
     folder.mkdir(parents=True)
-    part["zip"], part["version"] = download(part["repo"]), version(part["repo"])
+    part["zip"], part["version"] = download(part["repo"]), version(part["repo"], part.get("path", ""), part["name"])
     for key, most in SIZE.items():
         if key in part:
             try:
@@ -325,10 +391,11 @@ def card(part):
 def row(part, head):
     """One part in a list. The whole row is its link."""
     text = " ".join([part["full"], part["does"], part.get("about", ""), *part.get("tags", [])])
-    chip = f'\n<p class="small by"><code>{e(part["version"][0])}</code></p>' if part["version"] else ""
-    small = f'\n<p class="small">{", ".join(part["tags"])}</p>' if part.get("tags") else ""
-    return f"""<li class="card" data-text="{e(" ".join(text.split()))}">
-{shot(part, ' loading="lazy"')}
+    chip = badges(part) or part["version"] and f'<code>{e(part["version"][0])}</code>'
+    chip, own = f'\n<p class="small by">{chip}</p>' if chip else "", "source" in part
+    small = f'\n<p class="small">{", ".join(part["tags"])}</p>' if part.get("tags") and not own else ""
+    return f"""<li class="card{" base" * own}" data-text="{e(" ".join(text.split()))}">
+{"" if own else shot(part, ' loading="lazy"')}
 <div>
 <{head}><a href="/parts/{part["full"]}/">{called(part)}</a></{head}>
 <p>{e(part["does"])}</p>{small}
@@ -350,18 +417,24 @@ def newest(good):
 
 def article(part):
     """All about one part: for its page, and the list takes it from there for the panel."""
-    mine = part.get("tags", [])
+    mine, own = [x for x in part.get("tags", []) if x not in BADGES], "source" in part
     picture = f'<a href="{part["files"]["picture"]}" aria-label="The whole picture">{shot(part)}</a>' if "picture" in part["files"] else shot(part)
     facts = [("license", e(part.get("license", "no license given")))]
     if part["version"]:
         said, day = part["version"]
-        facts.append(("version", f"<code>{e(said)}</code>" + (f" {date.fromisoformat(day).day} {date.fromisoformat(day):%B %Y}" if day else "")))
+        facts.append(("version", f"{badges(part)} <code>{e(said)}</code>".strip() + (f" {date.fromisoformat(day).day} {date.fromisoformat(day):%B %Y}" if day else "")))
     facts += [("site", link(part["site"]))] if "site" in part else []
     facts += [("tags", f'<span class="tags">{tags(mine)}</span>')] if mine else []
     about = f'<p class="about">{e(part["about"])}</p>\n' if "about" in part else ""
-    zipped = f'\n<li><a href="{e(part["zip"])}" rel="nofollow ugc noopener">Download</a> the zip</li>' if part["zip"] else ""
-    return f"""<article class="two part">
-<div>{picture}</div>
+    zipped = f'\n<li><a href="{e(part["zip"])}" rel="nofollow ugc noopener">Download</a> the zip{" of the whole repository" * ("path" in part)}</li>' if part["zip"] else ""
+    where = inside(part["repo"], part.get("path", ""))
+    there = "where the code is" if where != part["repo"] or "path" not in part else f"the code is in <code>{e(part['path'])}</code>"
+    if own:
+        lines = part["source"].rstrip("\n").split("\n")
+        about = (f'<div class="code"><button type="button" hidden>copy</button><div class="lines" tabindex="0" role="region" aria-label="The code of {part["full"]}">\n'
+                 f'<pre aria-hidden="true">{chr(10).join(map(str, range(1, len(lines) + 1)))}</pre><pre><code>{colored(chr(10).join(lines))}</code></pre>\n</div></div>\n')
+    return f"""<article{"" if own else ' class="two part"'}>
+{"" if own else f"<div>{picture}</div>"}
 <div>
 <h1 id="name">{icon(part, 32) if "picture" in part["files"] else ""} {called(part)}</h1>
 <p>{e(part["does"])}</p>
@@ -373,7 +446,7 @@ def article(part):
 <li>Tell your Mono
 {ask(get(part), "Paste into your Mono.")}
 <p><small>No Mono yet? <a href="/">Set up Monolith</a> first, then type <code>mono</code> in a terminal.</small></p></li>
-<li><a href="{e(part["repo"])}" rel="nofollow ugc noopener">Go to {e(host(part["repo"]))}</a>, where the code is</li>{zipped}
+<li><a href="{e(where)}" rel="nofollow ugc noopener">Go to {e(host(part["repo"]))}</a>, {there}</li>{zipped}
 </ul>
 </div>
 {about}</article>"""
@@ -381,31 +454,31 @@ def article(part):
 
 def one(part, good):
     """The page of one part."""
-    name, mine = part["full"], set(part.get("tags", []))
+    name, mine = part["full"], set(part.get("tags", [])) - set(BADGES)
     near = sorted((x for x in good if x is not part and mine & set(x.get("tags", []))), key=lambda x: -len(mine & set(x["tags"])))[:3]
     more = '\n<section>\n<h2>More with the same tags</h2>\n' + rows(near) + "\n</section>" if near else ""
-    return page(f"parts/{name}/", f"{name} · Parts · Monolith", part["does"], f'<p><a href="/parts/">All parts</a></p>\n{article(part)}{more}')
+    return page(f"parts/{name}/", f"{name} · Parts · Monolith", part["does"], f'<p><a href="/parts/">All parts</a></p>\n{article(part)}{more}', "source" not in part)
 
 
 def everything(good):
     """The page with all of them."""
     count = Counter(tag for x in good for tag in x.get("tags", []))
-    often = sorted(count, key=lambda tag: (-count[tag], tag))[:12]
+    often = sorted(set(count) - set(BADGES), key=lambda tag: (-count[tag], tag))[:12] + [x for x in BADGES if x in count]
+    theirs = len(good) - count["base"]
     return page("parts/", "Parts · Monolith", "Things other people's Monos built, for yours.", f"""<div class="head">
 <h1 class="name">Parts</h1>
-<p class="text"><a href="/">Monolith</a> is a self-changing agent for the terminal. Parts are what other people's Monos built. Open one, give it to yours.</p>
+<p class="text"><a href="/">Monolith</a> is a self-changing agent for the terminal. Parts are what other people's Monos built. Open one, give it to yours. Or <a href="#add">add yours</a>.</p>
 </div>
 <form class="search" role="search" hidden>
 <label class="unseen" for="q">Search parts</label>
 <input id="q" type="search" placeholder="Search" autocomplete="off" autocapitalize="none" spellcheck="false" aria-keyshortcuts="/"><kbd aria-hidden="true">/</kbd>
 </form>
 <div class="bar">
-<p id="count" role="status">{len(good)} part{"s" * (len(good) != 1)}</p>
+<p id="count" role="status">{theirs} part{"s" * (theirs != 1)}{f", {count['base']} base" if count["base"] else ""}</p>
 <p class="tags">{tags(often)}</p>
 </div>
 <p id="none" hidden>Nobody has built that yet. Tell your Mono to, then <a href="#add">add the part</a>.</p>
 {rows(good, "h2", ' id="all"')}
-<p>Every piece of Mono is a part too: <code>monolith/theme</code>.</p>
 <section class="two how" id="add">
 <h2>Add yours</h2>
 <div>
@@ -417,7 +490,7 @@ def everything(good):
 <dialog class="panel" aria-labelledby="name">
 <div class="bar"><button type="button" id="before">previous</button><button type="button" id="after">next</button><button type="button" id="close">close</button></div>
 <div id="inside"></div>
-<p><small>{THIRD}</small></p>
+<p id="third"><small>{THIRD}</small></p>
 </dialog>""")
 
 
@@ -434,18 +507,23 @@ def build(out):
     with ThreadPoolExecutor(8) as pool:
         list(pool.map(lambda part: fetched(part, out), good))
     (out / "parts").mkdir(parents=True, exist_ok=True)
+    (out / "parts/new.html").write_text(newest(good), "utf-8")  # the main page shows it: what people built
+    theirs, own = len(good), pieces()
+    good += own  # after the parts of people, never before
+    for part in own:
+        (out / "parts" / part["full"]).mkdir(parents=True)
     for part in good:
         (out / "parts" / part["full"] / "index.html").write_text(one(part, good), "utf-8")
     (out / "parts/index.html").write_text(everything(good), "utf-8")
     (out / "404.html").write_text(page("parts/", "404 · Parts · Monolith", "Not here.", '<h1 class="name">404</h1>\n<p><a href="/parts/">All parts</a></p>'), "utf-8")
-    (out / "parts/new.html").write_text(newest(good), "utf-8")  # the main page shows it
     for file in ("llms.txt", "font/parts.woff2", "font/OFL.txt"):
         shutil.copyfile(HERE / file, out / "parts" / Path(file).name)
-    (out / "parts.txt").write_text(f"# owner/name | what it does | repository | tags | license | version. How to get or share one: {SITE}/parts/llms.txt\n" + "".join(
-        " | ".join([x["full"], x["does"], x["repo"], ", ".join(x.get("tags", [])) or "no tags", x.get("license", "no license given"), " ".join(x["version"] or ["no version"]).strip()]) + "\n"
+    (out / "parts.txt").write_text(f"# owner/name | what it does | repository | tags | license | version | path. How to get or share one: {SITE}/parts/llms.txt\n" + "".join(
+        " | ".join([x["full"], x["does"], x["repo"], ", ".join(x.get("tags", [])) or "no tags", x.get("license", "no license given"), " ".join(x["version"] or ["no version"]).strip(), x.get("path", "the whole repository")]) + "\n"
         for x in good), "utf-8")
     there = {x["full"] for x in good}
-    (out / "_redirects").write_text("".join(f"/parts/{old}{end} /parts/{new}/ 301\n" for old, new in OLD.items() if new in there for end in ("", "/")), "utf-8")
+    (out / "_redirects").write_text("".join(f"/parts/{old}{end} /parts/{new}/ 301\n" for old, new in OLD.items() if new in there for end in ("", "/"))
+                                    + "/parts/monolith /parts/?q=base 302\n/parts/monolith/ /parts/?q=base 302\n" * bool(own), "utf-8")
     (out / "_headers").write_text(f"""/*
   Content-Security-Policy: default-src 'none'; script-src {sha(SCRIPT)}; style-src {sha(STYLE)}; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
@@ -457,7 +535,7 @@ def build(out):
 /parts/llms.txt
   Content-Type: text/plain; charset=utf-8
 """, "utf-8")
-    print(f"{len(good)} parts")
+    print(f"{theirs} parts, {len(own)} base")
 
 
 if __name__ == "__main__":

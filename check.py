@@ -8,9 +8,11 @@ import tomllib
 
 HERE = Path(__file__).resolve().parent
 MOST = {"does": 80, "repo": 200,  # needed; with the most characters
-        "about": 600, "icon": 300, "picture": 300, "license": 30, "site": 300}  # optional, as tags is
+        "about": 600, "icon": 300, "picture": 300, "license": 30, "site": 300, "path": 200}  # optional, as tags is
 NEEDED = ("does", "repo")
 WHERE = re.compile(r"parts/([a-z0-9-]{1,40})/([a-z0-9-]{1,40})\.toml")  # the owner and the name
+FOLDER = re.compile(r"[A-Za-z0-9_@+-][A-Za-z0-9._@+-]*(/[A-Za-z0-9_@+-][A-Za-z0-9._@+-]*)*")  # no part of it begins with a dot
+BADGES = ("base",)  # tags that we give, not a card
 ACCOUNTS = re.compile(r"https://(?:github\.com|codeberg\.org|gitlab\.com)/([^/]+)/")  # here the address says who the owner is
 HOST = r"https://([a-z0-9-]+\.)+[a-z][a-z0-9-]+"
 REPO = re.compile(HOST + r"(/[A-Za-z0-9_~@+][A-Za-z0-9._~@:+-]*)+/?")
@@ -61,6 +63,8 @@ def card(folder, place):
             if not isinstance(text, list) or len(text) > 5 or not all(
                     isinstance(x, str) and re.fullmatch(r"[a-z0-9-]{1,20}", x) for x in text):
                 wrong.append("tags must be a list of at most 5 words, each with only a-z, 0-9 and -, at most 20 characters.")
+            elif taken := [x for x in text if x in BADGES]:
+                wrong.append(f"The tag {taken[0]} is reserved for the pieces of Mono. Take it out.")
             else:
                 data[key] = list(dict.fromkeys(text))
                 continue
@@ -76,6 +80,8 @@ def card(folder, place):
             wrong.append("repo must be the https address of a repository, such as https://codeberg.org/you/mono-memory.")
         elif key in ("icon", "picture", "site") and not LINK.fullmatch(text):
             wrong.append(f"{key} must be an https address.")
+        elif key == "path" and not FOLDER.fullmatch(text):
+            wrong.append("path must be a folder in the repository, such as parts/rain, without / at the beginning or the end and without a name that begins with a dot.")
         elif key == "license" and not re.fullmatch(r"[A-Za-z0-9.+-]+", text):
             wrong.append("license must be one short word, such as MIT or Apache-2.0.")
         else:
@@ -97,8 +103,13 @@ def places(folder):
     return sorted(str(x.relative_to(folder)) for x in inside)
 
 
+def spot(data):
+    """Where the code is, as it is compared: the repository and the folder in it. "" when the card has no good address."""
+    return plain(data["repo"]) + "//" + data.get("path", "") if "repo" in data else ""
+
+
 def twice(other):
-    return f"This repository is already on the card {safe(other)}. Each part needs a repository of its own."
+    return f"This repository is already on the card {safe(other)}. Each part needs a repository of its own, or a folder of its own with path."
 
 
 def cards(folder=HERE):
@@ -109,7 +120,7 @@ def cards(folder=HERE):
             data, mistakes = card(folder, place)
         except OSError:
             data, mistakes = {}, ["The file cannot be read."]
-        if "repo" in data and (other := seen.setdefault(plain(data["repo"]), place)) != place:
+        if spot(data) and (other := seen.setdefault(spot(data), place)) != place:
             mistakes.append(twice(other))
         if mistakes:
             wrong[place] = mistakes

@@ -64,3 +64,9 @@ body:
     attributes:
       label: site
       description: https link
+  - type: input
+    id: path
+    attributes:
+      label: path
+      description: Only if the repository holds several parts, the folder of this one, with its README
+      placeholder: parts/rain

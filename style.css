@@ -15,6 +15,15 @@ section { margin-top: 4rem }
 pre, code, kbd, input[readonly] { font-family: Code, ui-monospace, Menlo, Consolas, monospace; font-variant-ligatures: none; color: #282828; background: #f9f5d7 }
 code, kbd { padding: .1em .3em; font-size: .85em; line-height: 1; -webkit-box-decoration-break: clone; box-decoration-break: clone }
 pre code { padding: 0; font-size: inherit; line-height: inherit; background: none }
+pre { margin: 0; padding: .75rem 1rem; border: 1px solid #d5c4a1; font-size: .875rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere }
+/* green and grey are a shade darker than in the palette, for 4.5 to 1 */
+pre .key { color: #9d0006 }
+pre .str { color: #77720d }
+pre .field { color: #076678 }
+pre .num { color: #8f3f71 }
+pre .call { color: #427b58 }
+pre .sign { color: #af3a03; font-weight: bold }
+pre .note { color: #7a6d63 }
 p { text-wrap: pretty }
 small, footer { font-size: 1rem }
 .name { font: 7rem/.8 Parts, serif; margin: 1rem 0 1.5rem }
@@ -38,7 +47,14 @@ form { gap: .5rem; margin: 0 0 .5rem }
 input, button { box-sizing: border-box; height: 2.75rem; font-size: 1rem }
 input { flex: 1; min-width: 0; padding: 0 .75rem }
 input[readonly] { border: 1px solid #d5c4a1; font-size: .875rem; text-overflow: ellipsis }
+.code { position: relative; margin: 0 0 1.25rem }
+.code:has(button) { margin-top: 1.75rem }
+.code:has(button) pre { padding-top: 1.1rem }
 button { width: 9rem }
+.code button { position: absolute; right: .75rem; top: -.95rem; width: auto; height: 1.75rem; font-size: .875rem }
+.lines { display: flex; max-height: 75vh; overflow: auto; border: 1px solid #d5c4a1; background: #f9f5d7; overscroll-behavior-x: contain }
+.lines pre { flex: 1 0 auto; border: 0; padding-left: .6rem; white-space: pre }
+.lines pre:first-child { flex: none; position: sticky; left: 0; padding-right: .6rem; color: #7a6d63; text-align: right; user-select: none; -webkit-user-select: none }
 .search { position: sticky; top: 0; z-index: 2; margin: 1rem 0 .5rem; padding: .5rem 0; background: white }
 .search input { height: 3.5rem; font-size: 1.375rem; padding: 0 1rem }
 .search kbd { position: absolute; right: 1.25rem; top: 50%; translate: 0 -50%; font-size: .875rem }
@@ -85,6 +101,12 @@ tr > :first-child { position: sticky; left: 0; background: white; padding-left: 
 .list .by { text-align: right }
 .list .by code { display: block; width: fit-content; margin: .3rem 0 0 auto }
 .small { font-size: 1rem; color: #555 }
+.list .base { grid-template-columns: 1fr auto; padding: .3rem .75rem }
+.base > div { display: grid; grid-template-columns: 12.5rem 1fr; gap: 0 1.25rem; align-items: baseline }
+.list .base h2 { margin: 0; font-size: 1.125rem }
+.list .base code { margin: 0 }
+.list > :nth-child(1 of .base:not([hidden])):not(:nth-child(1 of :not([hidden]))) { margin-top: 2.5rem }
+.list > :nth-child(1 of .base:not([hidden])):not(:nth-child(1 of :not([hidden])))::after { content: ""; position: absolute; inset: 0 .75rem auto; border-top: 1px solid #bbb }
 .owner { font-weight: normal; color: #555 }
 .card { position: relative }
 .card h2, .card h3 { margin: .75rem 0 .25rem; font-size: 1.375rem; overflow-wrap: anywhere }
@@ -133,6 +155,9 @@ dd { margin: 0 0 .75rem; overflow-wrap: anywhere }
   .list .card { grid-template-columns: 6rem 1fr; gap: 0 1rem }
   .list .by { grid-column: 2; text-align: left }
   .list .by code { display: inline; margin: 0 }
+  .list .base { grid-template-columns: 1fr auto; align-items: start }
+  .base > div { display: block }
+  .list .base .by { grid-column: 2 }
   .list .word { font-size: .7rem }
   .list .word.middle { font-size: 1rem }
   .list .word.big { font-size: 1.5rem }
