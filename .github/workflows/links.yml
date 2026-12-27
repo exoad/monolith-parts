@@ -1,0 +1,32 @@
+# Each week all links are asked on three days. What does not answer three times in a row goes into one issue.
+name: links
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+    - cron: "17 13 * * 2"
+    - cron: "17 21 * * 3"
+  workflow_dispatch:
+permissions: {}
+concurrency: links
+jobs:
+  links:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: state.json
+          key: links-${{ github.run_id }}
+          restore-keys: links-
+      - run: python3 -I links.py week state.json
+      - run: python3 -I links.py issue state.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

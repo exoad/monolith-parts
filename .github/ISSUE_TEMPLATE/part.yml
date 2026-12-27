@@ -1,0 +1,65 @@
+name: Add a part, without git
+description: The owner of the list adds it by hand. A pull request is faster, see llms.txt.
+title: "Part: "
+body:
+  - type: input
+    id: name
+    attributes:
+      label: name
+      description: a-z, 0-9 and -
+      placeholder: rain
+    validations:
+      required: true
+  - type: input
+    id: does
+    attributes:
+      label: does
+      description: One sentence, at most 80 characters
+    validations:
+      required: true
+  - type: input
+    id: repo
+    attributes:
+      label: repo
+      description: The https address of your public repository, on any host
+      placeholder: https://codeberg.org/you/mono-rain
+    validations:
+      required: true
+  - type: input
+    id: by
+    attributes:
+      label: by
+      description: Your name on that host
+    validations:
+      required: true
+  - type: textarea
+    id: about
+    attributes:
+      label: about
+      description: More about it, plain text, at most 600 characters
+  - type: input
+    id: icon
+    attributes:
+      label: icon
+      description: https link to a png, jpg, gif or webp, best square, at most 200 KB
+  - type: input
+    id: picture
+    attributes:
+      label: picture
+      description: https link to a png, jpg, gif or webp, at most 2 MB
+  - type: input
+    id: license
+    attributes:
+      label: license
+      placeholder: MIT
+  - type: input
+    id: tags
+    attributes:
+      label: tags
+      description: At most 5 words, a-z, 0-9 and -
+      placeholder: weather, status
+  - type: input
+    id: site
+    attributes:
+      label: site
+      description: https link
