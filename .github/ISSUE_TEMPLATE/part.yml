@@ -1,5 +1,5 @@
 name: Add a part, without git
-description: The owner of the list adds it by hand. A pull request is faster, see llms.txt.
+description: The owner of the list adds the card by hand. A pull request is faster, see llms.txt.
 title: "Part: "
 body:
   - type: input
@@ -36,7 +36,7 @@ body:
     id: about
     attributes:
       label: about
-      description: More about it, plain text, at most 600 characters
+      description: More about the part, plain text, at most 600 characters
   - type: input
     id: icon
     attributes:

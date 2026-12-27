@@ -249,7 +249,7 @@ def icon(part, size):
 
 def ask(sentence, then):
     """The button only works with the script, which shows it."""
-    return (f'<form>\n<input readonly value="{e(sentence)}" aria-label="Sentence for your mono">\n'
+    return (f'<form>\n<input readonly value="{e(sentence)}" aria-label="Sentence for your Mono">\n'
             f'<button type="button" data-copy hidden>copy</button>\n</form>\n<p role="status">{then}</p>')
 
 
@@ -351,7 +351,7 @@ def article(part):
     facts += [("site", link(part["site"]))] if "site" in part else []
     facts += [("tags", f'<span class="tags">{tags(mine)}</span>')] if mine else []
     about = f'<p class="about">{e(part["about"])}</p>\n' if "about" in part else ""
-    zipped = f'\n<li><a href="{e(part["zip"])}" rel="nofollow ugc noopener">Download</a> it as a zip</li>' if part["zip"] else ""
+    zipped = f'\n<li><a href="{e(part["zip"])}" rel="nofollow ugc noopener">Download</a> the zip</li>' if part["zip"] else ""
     return f"""<article class="two part">
 <div>{picture}</div>
 <div>
@@ -362,9 +362,9 @@ def article(part):
 </dl>
 <h2>Get it</h2>
 <ul class="ways">
-<li>Tell your mono
-{ask(get(name), "Paste it into your mono.")}
-<p><small>No mono yet? <a href="/">Set up Monolith</a> first, then type <code>mono</code> in a terminal.</small></p></li>
+<li>Tell your Mono
+{ask(get(name), "Paste into your Mono.")}
+<p><small>No Mono yet? <a href="/">Set up Monolith</a> first, then type <code>mono</code> in a terminal.</small></p></li>
 <li><a href="{e(part["repo"])}" rel="nofollow ugc noopener">Go to {e(host(part["repo"]))}</a>, where the code is</li>{zipped}
 </ul>
 </div>
@@ -383,9 +383,9 @@ def everything(good):
     """The page with all of them."""
     count = Counter(tag for x in good for tag in x.get("tags", []))
     often = sorted(count, key=lambda tag: (-count[tag], tag))[:12]
-    return page("parts/", "Parts · Monolith", "Things that people's Monoliths built, for yours.", f"""<div class="head">
+    return page("parts/", "Parts · Monolith", "Things other people's Monos built, for yours.", f"""<div class="head">
 <h1 class="name">Parts</h1>
-<p class="text"><a href="/">Monolith</a> is an agent in your terminal that changes itself. These are parts that other people's Monoliths built. Open one and give it to yours.</p>
+<p class="text"><a href="/">Monolith</a> is a self-changing agent for the terminal. Parts are what other people's Monos built. Open one, give it to yours.</p>
 </div>
 <form class="search" role="search" hidden>
 <label class="unseen" for="q">Search parts</label>
@@ -395,13 +395,13 @@ def everything(good):
 <p id="count" role="status">{len(good)} part{"s" * (len(good) != 1)}</p>
 <p class="tags">{tags(often)}</p>
 </div>
-<p id="none" hidden>Nobody has built that yet. Tell your mono to, then <a href="#add">add it</a>.</p>
+<p id="none" hidden>Nobody has built that yet. Tell your Mono to, then <a href="#add">add the part</a>.</p>
 {rows(good, "h2", ' id="all"')}
 <section class="two how" id="add">
 <h2>Add yours</h2>
 <div>
-<p>Did your mono build something good? Tell it this, with the name of the part:</p>
-{ask(f"Share my NAME part. Follow {SITE}/parts/llms.txt", "Paste it into your mono. It asks you before anything becomes public.")}
+<p>Did your Mono build something good? Say this, with the name of the part:</p>
+{ask(f"Share my NAME part. Follow {SITE}/parts/llms.txt", "Paste into your Mono. Nothing becomes public without your yes.")}
 <p>Or by hand, <a href="{LIST}">on GitHub</a>.</p>
 </div>
 </section>

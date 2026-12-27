@@ -3,10 +3,10 @@ does = "Remembers facts from chat to chat, with /memory and /forget"
 repo = "https://github.com/exoad/mono-memory"
 by = "exoad"
 about = """
-What you tell your mono about yourself is still there in the next chat, and it knows what earlier chats began with.
+What you tell your Mono about yourself is still there in the next chat, with the first words of earlier chats.
 /memory shows everything, /forget takes something out.
 
-It is all in one file on your computer. It goes to your model with every message.
+One file on your computer, sent to your model with every message.
 """
 tags = ["memory", "commands"]
 license = "GLWTS"
