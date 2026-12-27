@@ -94,7 +94,7 @@ More about the part, at most 600 characters.
 Plain text.
 """
 icon = "https://raw.githubusercontent.com/ACCOUNT/mono-rain/main/icon.png"         # best square, at most 200 KB
-picture = "https://raw.githubusercontent.com/ACCOUNT/mono-rain/main/picture.png"   # at most 2 MB
+picture = "https://raw.githubusercontent.com/ACCOUNT/mono-rain/main/picture.png"   # best at most 200 KB, never over 2 MB
 license = "MIT"                                     # one word; else the page says "no license given"
 tags = ["weather", "status"]                        # at most 5; a-z, 0-9 and -
 site = "https://example.com"
@@ -102,4 +102,5 @@ path = "parts/rain"                                 # several parts in one repos
 ```
 
 `icon` and `picture` are links to a png, jpg, gif or webp file. They are copied when the list is built.
+A picture up to 200 KB is shown in the list too. A larger one is only on the page of the part; the list shows the icon or the name.
 All links begin with https and open without a login.

@@ -86,27 +86,21 @@ tr > :first-child { position: sticky; left: 0; background: white; padding-left: 
 .no:nth-child(2) { background: #ffcecb }
 
 .list { list-style: none; margin: 1rem 0; padding: 0; border-top: 1px solid #bbb }
-.list .card { display: grid; grid-template-columns: 9rem 1fr auto; gap: 0 1.25rem; align-items: center; margin: 0 -.75rem; padding: .5rem .75rem }
+.list .card { display: grid; grid-template-columns: 6.25rem 1fr auto; gap: 0 1.25rem; align-items: center; margin: 0 -.75rem; padding: .4rem .75rem }
 .list .card::before { content: ""; position: absolute; inset: auto .75rem 0; border-bottom: 1px solid #bbb }
 .list .card:hover, .list .card:has(a:focus-visible), .list .card.on { background: #f2f2f2 }
 .list .card:has(a:focus-visible) { outline-offset: -3px }
-.list h2, .list h3 { margin: 0; line-height: 1.3 }
+.list .card h2, .list .card h3 { margin: 0; font-size: 1.25rem; line-height: 1.25 }
 .list p { line-height: 1.35 }
-.list .shot { aspect-ratio: 16 / 10 }
-.list .word { padding: .25rem; font-size: 1rem }
-.list .word.middle { font-size: 1.5rem }
-.list .word.big { font-size: 2.2rem }
-.list .word img { width: 3.5rem; height: 3.5rem }
-.list .word:has(img) span { display: none }
-.list .by { text-align: right }
-.list .by code { display: block; width: fit-content; margin: .3rem 0 0 auto }
+.what { min-width: 0 }
+.by { max-width: 16rem; text-align: right }
+.by code { font-size: .85rem }
+.by p { margin-top: .2rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .small { font-size: 1rem; color: #555 }
-.list .base { grid-template-columns: 1fr auto; padding: .3rem .75rem }
-.base > div { display: grid; grid-template-columns: 12.5rem 1fr; gap: 0 1.25rem; align-items: baseline }
-.list .base h2 { margin: 0; font-size: 1.125rem }
-.list .base code { margin: 0 }
-.list > :nth-child(1 of .base:not([hidden])):not(:nth-child(1 of :not([hidden]))) { margin-top: 2.5rem }
-.list > :nth-child(1 of .base:not([hidden])):not(:nth-child(1 of :not([hidden])))::after { content: ""; position: absolute; inset: 0 .75rem auto; border-top: 1px solid #bbb }
+.list .word .icon { width: 3.25rem; height: 3.25rem }
+.list > :not(.base) + .base { margin-top: 2.5rem }
+.list > :not(.base) + .base::after { content: ""; position: absolute; inset: 0 .75rem auto; border-top: 1px solid #bbb }
+.pages { display: flex; gap: 1.75rem }
 .owner { font-weight: normal; color: #555 }
 .card { position: relative }
 .card h2, .card h3 { margin: .75rem 0 .25rem; font-size: 1.375rem; overflow-wrap: anywhere }
@@ -116,9 +110,16 @@ tr > :first-child { position: sticky; left: 0; background: white; padding-left: 
 .card p { margin: 0 }
 .shot { display: block; box-sizing: border-box; width: 100%; aspect-ratio: 16 / 10; border: 1px solid #bbb; object-fit: cover; object-position: top left }
 .card:hover .shot { border-color: black }
-.word { display: grid; gap: .75rem; place-content: center; justify-items: center; padding: 1rem; overflow: hidden; text-align: center; overflow-wrap: anywhere; font: 2.2rem/1 Parts, serif }
-.middle { font-size: 3.5rem }
-.big { font-size: 5rem }
+/* the name of a part as its picture: as large as fits, for any size of the tile; s1 to s6 are chosen in site.py */
+.word { display: grid; gap: .75rem; place-content: center; justify-items: center; overflow: hidden; container-type: size; text-align: center; overflow-wrap: anywhere; font-family: Parts, serif; line-height: 1 }
+.word > span { max-width: 88cqw; font-size: calc(var(--s) * min(1cqw, 1.6cqh)) }
+.word:has(img) > span { font-size: calc(var(--s) * .6 * min(1cqw, 1.6cqh)) }
+.s1 { --s: 26 }
+.s2 { --s: 22 }
+.s3 { --s: 18 }
+.s4 { --s: 15 }
+.s5 { --s: 12 }
+.s6 { --s: 10 }
 .run { display: block; margin: 1.5rem 0 }
 .row { list-style: none; margin: 0; padding: .25rem; display: flex; gap: 1.5rem; width: max-content }
 .row .card { flex: none; width: 17rem; white-space: normal }
@@ -152,16 +153,16 @@ dd { margin: 0 0 .75rem; overflow-wrap: anywhere }
 .say { font-size: 2rem; line-height: 1.3 }
 @media (hover: none) { .search kbd { display: none } }
 @media (max-width: 40rem) {
-  .list .card { grid-template-columns: 6rem 1fr; gap: 0 1rem }
-  .list .by { grid-column: 2; text-align: left }
-  .list .by code { display: inline; margin: 0 }
-  .list .base { grid-template-columns: 1fr auto; align-items: start }
-  .base > div { display: block }
-  .list .base .by { grid-column: 2 }
-  .list .word { font-size: .7rem }
-  .list .word.middle { font-size: 1rem }
-  .list .word.big { font-size: 1.5rem }
-  .list .word img { width: 2.25rem; height: 2.25rem }
+  .list .card { grid-template-columns: 5rem 1fr auto; gap: 0 .75rem }
+  .list .shot { grid-row: span 2 }
+  .what { display: contents }
+  .list .what p { grid-area: 2 / 2 / auto / span 2; align-self: start; font-size: 1rem; line-height: 1.25 }
+  .list .what h2, .list .what h3 { grid-area: 1 / 2; align-self: end; font-size: 1.125rem }
+  .by { grid-area: 1 / 3; align-self: end }
+  .by p { display: none }
+  .base .by code { display: none }
+  .base .by p, .base .by p code { display: block; margin: 0 }
+  .list .word .icon { width: 2.5rem; height: 2.5rem }
 }
 @media (max-width: 30rem) { body { padding: 0 1rem } .whole { font-size: calc((100vw - 2rem) / 3.04) } .name { font-size: 5.5rem } nav { gap: 1.1rem } button { width: 8rem } }
 @media (min-width: 45rem) { .how { grid-template-columns: 14rem 1fr } .part { grid-template: auto 1fr / 1fr 1fr; align-items: start } .part > :nth-child(2) { grid-row: span 2 } .part .about { margin-top: 1rem } }
