@@ -35,7 +35,7 @@ if (!q) {  // the page of a part. It may have been opened as a panel before a re
 if (q) {
   const plain = s => s.normalize("NFKD").replace(/\\p{M}/gu, "").toLowerCase()
   const list = document.querySelector("#all"), key = q.form.querySelector("kbd"), panel = document.querySelector(".panel")
-  const still = matchMedia("(prefers-reduced-motion: reduce)"), link = li => li.querySelector("a")
+  const link = li => li.querySelector("a")
   const cards = all("#all > li").map(li => [li, plain(li.dataset.text), plain(link(li).textContent)]), count = document.querySelector("#count")
   const words = () => plain(q.value).split(/\\s+/).filter(Boolean), total = count.textContent
   let typing = 0, timer
@@ -47,7 +47,7 @@ if (q) {
     const named = cards.filter(([, , name]) => w.length && w.every(x => name.includes(x)))  // these come first
     const order = [...named, ...cards.filter(x => !named.includes(x))].map(([li]) => li)
     if (order.some((li, i) => li !== list.children[i])) list.append(...order)
-    if (!still.matches) for (const [li] of cards) {
+    for (const [li] of cards) {
       if (li.hidden) continue
       li.getAnimations().forEach(x => x.cancel())
       const a = was.get(li), b = li.getBoundingClientRect(), x = a && a.x - b.x, y = a && a.y - b.y
@@ -114,7 +114,7 @@ if (q) {
     for (const [b, by] of [["#before", -1], ["#after", 1]]) panel.querySelector(b).disabled = !near(by)
     if (!panel.open) panel.showModal()
     panel.scrollTop = 0
-    if (way && !still.matches) inside.animate([{ opacity: 0, transform: `translateX(${way * 2}rem)` }, {}], { duration: 200, easing: "ease-out" })
+    if (way) inside.animate([{ opacity: 0, transform: `translateX(${way * 2}rem)` }, {}], { duration: 200, easing: "ease-out" })
   }
   const go = by => { const li = near(by); if (li) step(link(li).textContent, by) }
   panel.querySelector("#before").onclick = () => go(-1)
@@ -327,7 +327,7 @@ def article(part):
 <div>
 <h1 id="name">{icon(part, 32) if "picture" in part["files"] else ""} {name}</h1>
 <p>{e(part["does"])}</p>
-{about}<dl class="facts">
+<dl class="facts">
 {"".join(f"<div><dt>{key}</dt><dd>{value}</dd></div>" for key, value in facts)}
 </dl>
 <h2>Get it</h2>
@@ -339,7 +339,7 @@ def article(part):
 </ul>
 <p><small>Nobody checks the parts. What you install is on you.</small></p>
 </div>
-</article>"""
+{about}</article>"""
 
 
 def one(part, good):
