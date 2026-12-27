@@ -13,6 +13,7 @@ from links import SIZE, Bad, download, host, image, version
 SITE, LIST = "https://mono.exoad.net", "https://github.com/exoad/monolith-parts"
 STYLE = "\n" + (HERE / "style.css").read_text("utf-8")  # the main page has the same text
 THIRD = "Community generated content. Use at your own risk."
+OLD = {"gruvbox": "exoad/gruvbox", "memory": "exoad/memory"}  # addresses from before the owners
 NAV = (("/docs/", "docs"), ("/parts/", "parts"), ("https://github.com/exoad/monolith-beta", "github"), ("https://discord.gg/Xgvx7bgr6V", "discord"))
 SCRIPT = """
 const all = s => [...document.querySelectorAll(s)], q = document.querySelector("#q")
@@ -58,10 +59,13 @@ if (q) {
     if (window.Highlight) {
       const marks = []
       for (const [li] of cards) if (!li.hidden) for (const el of li.querySelectorAll("a, p")) {
-        const node = el.firstChild, text = plain(node.data)
-        if (node.length === text.length) for (const x of w) {
+        const nodes = [...el.childNodes].map(x => x.firstChild ?? x), whole = nodes.map(x => x.data).join(""), text = plain(whole)
+        const spot = at => { for (const n of nodes) { if (at <= n.length) return [n, at]; at -= n.length } }
+        if (whole.length === text.length) for (const x of w) {
           const at = text.indexOf(x)
-          if (at >= 0) marks.push(new StaticRange({ startContainer: node, startOffset: at, endContainer: node, endOffset: at + x.length }))
+          if (at < 0) continue
+          const [a, from] = spot(at), [b, to] = spot(at + x.length)
+          marks.push(new StaticRange({ startContainer: a, startOffset: from, endContainer: b, endOffset: to }))
         }
       }
       CSS.highlights.set("hit", new Highlight(...marks))
@@ -87,7 +91,7 @@ if (q) {
   }
 
   // the panel: the address is that of the part while it is open, and its contents are those of its own page
-  const part = () => (location.pathname.match(/^\\/parts\\/([a-z0-9-]+)\\/$/) || [])[1]
+  const part = () => (location.pathname.match(/^\\/parts\\/([a-z0-9-]+\\/[a-z0-9-]+)\\/$/) || [])[1]
   const title = document.title, inside = panel.querySelector("#inside"), pages = new Map()
   let open  // the card that belongs to it
   const load = to => {
@@ -253,8 +257,13 @@ def ask(sentence, then):
             f'<button type="button" data-copy hidden>copy</button>\n</form>\n<p role="status">{then}</p>')
 
 
-def get(name):
-    return f"Get the {name} part from {SITE}/parts"
+def get(part):
+    return f"Get {part['full']} from {SITE}/parts"
+
+
+def called(part):
+    """The full name, the owner quieter."""
+    return f'<span class="owner">{part["by"]}/</span>{part["name"]}'
 
 
 def tags(names):
@@ -263,7 +272,7 @@ def tags(names):
 
 def fetched(part, out):
     """Put the icon and the picture of a part beside its page, and find out its version and whether there is a zip."""
-    folder, part["files"] = out / "parts" / part["name"], {}
+    folder, part["files"] = out / "parts" / part["full"], {}
     folder.mkdir(parents=True)
     part["zip"], part["version"] = download(part["repo"]), version(part["repo"])
     for key, most in SIZE.items():
@@ -271,13 +280,13 @@ def fetched(part, out):
             try:
                 data, ending = image(part[key], most)
                 (folder / f"{key}.{ending}").write_bytes(data)
-                part["files"][key] = f"/parts/{part['name']}/{key}.{ending}"
+                part["files"][key] = f"/parts/{part['full']}/{key}.{ending}"
             except Exception as error:
-                print(f"{part['name']}: built without its {key}, it {error if isinstance(error, Bad) else type(error).__name__}")
+                print(f"{part['full']}: built without its {key}, it {error if isinstance(error, Bad) else type(error).__name__}")
 
 
 def added():
-    """{name of a card: when it came to main}, from git. A clone without the whole history gets it first; if that fails, the
+    """{full name of a card: when it came to main}, from git. A clone without the whole history gets it first; if that fails, the
     oldest commit there is counts for all cards before it, and those are in the order of their names."""
     def git(*args):
         return subprocess.run(["git", "-C", str(HERE), *args], capture_output=True, text=True, timeout=60, check=True).stdout
@@ -289,7 +298,7 @@ def added():
             if line.startswith("@"):
                 at = int(line[1:])
             elif line.endswith(".toml"):
-                when[Path(line).stem] = at  # the oldest comes last
+                when[line.removeprefix("parts/").removesuffix(".toml")] = at  # the oldest comes last
         return when
     except (OSError, ValueError, subprocess.SubprocessError):
         return {}
@@ -308,23 +317,22 @@ def card(part):
     """One part on the main page while they move. The whole card is its link."""
     return f"""<li class="card">
 {shot(part, ' loading="lazy"')}
-<h3><a href="/parts/{part["name"]}/">{part["name"]}</a></h3>
+<h3><a href="/parts/{part["full"]}/">{called(part)}</a></h3>
 <p>{e(part["does"])}</p>
 </li>"""
 
 
 def row(part, head):
     """One part in a list. The whole row is its link."""
-    text = " ".join([part["name"], part["does"], part.get("about", ""), part["by"], *part.get("tags", [])])
-    chip = f' <code>{e(part["version"][0])}</code>' if part["version"] else ""
+    text = " ".join([part["full"], part["does"], part.get("about", ""), *part.get("tags", [])])
+    chip = f'\n<p class="small by"><code>{e(part["version"][0])}</code></p>' if part["version"] else ""
     small = f'\n<p class="small">{", ".join(part["tags"])}</p>' if part.get("tags") else ""
     return f"""<li class="card" data-text="{e(" ".join(text.split()))}">
 {shot(part, ' loading="lazy"')}
 <div>
-<{head}><a href="/parts/{part["name"]}/">{part["name"]}</a></{head}>
+<{head}><a href="/parts/{part["full"]}/">{called(part)}</a></{head}>
 <p>{e(part["does"])}</p>{small}
-</div>
-<p class="small by">by {e(part["by"])}{chip}</p>
+</div>{chip}
 </li>"""
 
 
@@ -342,9 +350,9 @@ def newest(good):
 
 def article(part):
     """All about one part: for its page, and the list takes it from there for the panel."""
-    name, mine = part["name"], part.get("tags", [])
+    mine = part.get("tags", [])
     picture = f'<a href="{part["files"]["picture"]}" aria-label="The whole picture">{shot(part)}</a>' if "picture" in part["files"] else shot(part)
-    facts = [("by", e(part["by"])), ("license", e(part.get("license", "no license given")))]
+    facts = [("license", e(part.get("license", "no license given")))]
     if part["version"]:
         said, day = part["version"]
         facts.append(("version", f"<code>{e(said)}</code>" + (f" {date.fromisoformat(day).day} {date.fromisoformat(day):%B %Y}" if day else "")))
@@ -355,7 +363,7 @@ def article(part):
     return f"""<article class="two part">
 <div>{picture}</div>
 <div>
-<h1 id="name">{icon(part, 32) if "picture" in part["files"] else ""} {name}</h1>
+<h1 id="name">{icon(part, 32) if "picture" in part["files"] else ""} {called(part)}</h1>
 <p>{e(part["does"])}</p>
 <dl class="facts">
 {"".join(f"<div><dt>{key}</dt><dd>{value}</dd></div>" for key, value in facts)}
@@ -363,7 +371,7 @@ def article(part):
 <h2>Get it</h2>
 <ul class="ways">
 <li>Tell your Mono
-{ask(get(name), "Paste into your Mono.")}
+{ask(get(part), "Paste into your Mono.")}
 <p><small>No Mono yet? <a href="/">Set up Monolith</a> first, then type <code>mono</code> in a terminal.</small></p></li>
 <li><a href="{e(part["repo"])}" rel="nofollow ugc noopener">Go to {e(host(part["repo"]))}</a>, where the code is</li>{zipped}
 </ul>
@@ -373,7 +381,7 @@ def article(part):
 
 def one(part, good):
     """The page of one part."""
-    name, mine = part["name"], set(part.get("tags", []))
+    name, mine = part["full"], set(part.get("tags", []))
     near = sorted((x for x in good if x is not part and mine & set(x.get("tags", []))), key=lambda x: -len(mine & set(x["tags"])))[:3]
     more = '\n<section>\n<h2>More with the same tags</h2>\n' + rows(near) + "\n</section>" if near else ""
     return page(f"parts/{name}/", f"{name} · Parts · Monolith", part["does"], f'<p><a href="/parts/">All parts</a></p>\n{article(part)}{more}')
@@ -397,6 +405,7 @@ def everything(good):
 </div>
 <p id="none" hidden>Nobody has built that yet. Tell your Mono to, then <a href="#add">add the part</a>.</p>
 {rows(good, "h2", ' id="all"')}
+<p>Every piece of Mono is a part too: <code>monolith/theme</code>.</p>
 <section class="two how" id="add">
 <h2>Add yours</h2>
 <div>
@@ -415,7 +424,7 @@ def everything(good):
 def build(out):
     good, wrong = cards()
     when = added()
-    good.sort(key=lambda x: (-when.get(x["name"], 0), x["name"]))
+    good.sort(key=lambda x: (-when.get(x["full"], 0), x["full"]))
     for name, mistakes in wrong.items():
         print(*(f"left out {safe(name)}: {text}" for text in mistakes), sep="\n")
     if out.exists():
@@ -426,15 +435,17 @@ def build(out):
         list(pool.map(lambda part: fetched(part, out), good))
     (out / "parts").mkdir(parents=True, exist_ok=True)
     for part in good:
-        (out / "parts" / part["name"] / "index.html").write_text(one(part, good), "utf-8")
+        (out / "parts" / part["full"] / "index.html").write_text(one(part, good), "utf-8")
     (out / "parts/index.html").write_text(everything(good), "utf-8")
     (out / "404.html").write_text(page("parts/", "404 · Parts · Monolith", "Not here.", '<h1 class="name">404</h1>\n<p><a href="/parts/">All parts</a></p>'), "utf-8")
     (out / "parts/new.html").write_text(newest(good), "utf-8")  # the main page shows it
     for file in ("llms.txt", "font/parts.woff2", "font/OFL.txt"):
         shutil.copyfile(HERE / file, out / "parts" / Path(file).name)
-    (out / "parts.txt").write_text(f"# name | what it does | by | repository | tags | license | version. How to get or share one: {SITE}/parts/llms.txt\n" + "".join(
-        " | ".join([x["name"], x["does"], x["by"], x["repo"], ", ".join(x.get("tags", [])) or "no tags", x.get("license", "no license given"), " ".join(x["version"] or ["no version"]).strip()]) + "\n"
+    (out / "parts.txt").write_text(f"# owner/name | what it does | repository | tags | license | version. How to get or share one: {SITE}/parts/llms.txt\n" + "".join(
+        " | ".join([x["full"], x["does"], x["repo"], ", ".join(x.get("tags", [])) or "no tags", x.get("license", "no license given"), " ".join(x["version"] or ["no version"]).strip()]) + "\n"
         for x in good), "utf-8")
+    there = {x["full"] for x in good}
+    (out / "_redirects").write_text("".join(f"/parts/{old}{end} /parts/{new}/ 301\n" for old, new in OLD.items() if new in there for end in ("", "/")), "utf-8")
     (out / "_headers").write_text(f"""/*
   Content-Security-Policy: default-src 'none'; script-src {sha(SCRIPT)}; style-src {sha(STYLE)}; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff

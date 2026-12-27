@@ -85,6 +85,7 @@ tr > :first-child { position: sticky; left: 0; background: white; padding-left: 
 .list .by { text-align: right }
 .list .by code { display: block; width: fit-content; margin: .3rem 0 0 auto }
 .small { font-size: 1rem; color: #555 }
+.owner { font-weight: normal; color: #555 }
 .card { position: relative }
 .card h2, .card h3 { margin: .75rem 0 .25rem; font-size: 1.375rem; overflow-wrap: anywhere }
 .card h2 a::after, .card h3 a::after { content: ""; position: absolute; inset: 0 }
@@ -131,7 +132,7 @@ dd { margin: 0 0 .75rem; overflow-wrap: anywhere }
 @media (max-width: 40rem) {
   .list .card { grid-template-columns: 6rem 1fr; gap: 0 1rem }
   .list .by { grid-column: 2; text-align: left }
-  .list .by code { display: inline; margin: 0 0 0 .25rem }
+  .list .by code { display: inline; margin: 0 }
   .list .word { font-size: .7rem }
   .list .word.middle { font-size: 1rem }
   .list .word.big { font-size: 1.5rem }

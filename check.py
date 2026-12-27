@@ -7,9 +7,11 @@ if sys.version_info < (3, 11):
 import tomllib
 
 HERE = Path(__file__).resolve().parent
-MOST = {"name": 40, "does": 80, "repo": 200, "by": 40,  # needed; with the most characters
+MOST = {"does": 80, "repo": 200,  # needed; with the most characters
         "about": 600, "icon": 300, "picture": 300, "license": 30, "site": 300}  # optional, as tags is
-NEEDED = ("name", "does", "repo", "by")
+NEEDED = ("does", "repo")
+WHERE = re.compile(r"parts/([a-z0-9-]{1,40})/([a-z0-9-]{1,40})\.toml")  # the owner and the name
+ACCOUNTS = re.compile(r"https://(?:github\.com|codeberg\.org|gitlab\.com)/([^/]+)/")  # here the address says who the owner is
 HOST = r"https://([a-z0-9-]+\.)+[a-z][a-z0-9-]+"
 REPO = re.compile(HOST + r"(/[A-Za-z0-9_~@+][A-Za-z0-9._~@:+-]*)+/?")
 LINK = re.compile(HOST + r"(/[A-Za-z0-9._~@:+/%?=&,-]*)?")
@@ -29,10 +31,20 @@ def readable(text, lines=False):
     return all(c.isprintable() or c == "\u200d" or lines and c == "\n" for c in text) and bool(text.strip())
 
 
-def card(path):
-    """(the card as a dict with only the known fields, its mistakes as sentences)."""
-    if path.is_symlink() or not path.is_file() or path.suffix != ".toml":
-        return {}, ["Only files with the name NAME.toml belong in parts/."]
+def card(folder, place):
+    """(the card as a dict with only the known fields, its mistakes as sentences). place: parts/OWNER/NAME.toml, which says the
+    owner and the name; "full" is OWNER/NAME."""
+    path = Path(folder, place)
+    if path.is_symlink() or path.parent.is_symlink() or not path.is_file() or path.suffix != ".toml" or place.count("/") > 2:
+        return {}, ["Only cards belong in parts/, as parts/OWNER/NAME.toml."]
+    if place.count("/") == 1:
+        return {}, [f"Cards have a folder for each owner now. Move this one to parts/OWNER/{safe(path.name)}, with your account as OWNER, "
+                    "and take the lines name and by out."]
+    if not (found := WHERE.fullmatch(place)):
+        return {}, ["The folder is your account and the file is the name of the part, both with only a-z, 0-9 and -, at most 40 characters."]
+    owner, name = found.groups()
+    if owner == "monolith":
+        return {}, ["The owner monolith is reserved for the pieces of Mono. Use your own account."]
     if path.stat().st_size > 6000:
         return {}, ["The file is too long; make it shorter than 6000 bytes."]
     try:
@@ -40,7 +52,9 @@ def card(path):
     except Exception as error:  # also far too deep brackets
         return {}, [f"This is not valid TOML: {ascii(str(error))[1:-1][:100]}. Compare it with the example in llms.txt."]
     data = {key: given[key] for key in (*MOST, "tags") if key in given}
-    wrong = [f"The line `{key} = \"...\"` is missing." for key in NEEDED if key not in data]
+    wrong = [f"{key} is {ascii(given[key])[:60]}, but the path of the card says {said}. Take the line {key} out." for key, said in
+             (("name", name), ("by", owner)) if key in given and given[key] != said]
+    wrong += [f"The line `{key} = \"...\"` is missing." for key in NEEDED if key not in data]
     for key, text in list(data.items()):
         most = MOST.get(key)
         if key == "tags":
@@ -56,10 +70,8 @@ def card(path):
             wrong.append(f"{key} has {len(text.strip())} characters; make it at most {most}.")
         elif not readable(text, key == "about"):
             wrong.append(f"{key} must be plain text, " + ("not empty and without control characters." if key == "about" else "on one line and not empty."))
-        elif key in ("does", "by") and "|" in text:
+        elif key == "does" and "|" in text:
             wrong.append(f"{key} must not have a | in it.")
-        elif key == "name" and (not re.fullmatch(r"[a-z0-9-]+", text) or text != path.stem):
-            wrong.append("name must be the name of the file without .toml, with only a-z, 0-9 and -.")
         elif key == "repo" and not REPO.fullmatch(text):
             wrong.append("repo must be the https address of a repository, such as https://codeberg.org/you/mono-memory.")
         elif key in ("icon", "picture", "site") and not LINK.fullmatch(text):
@@ -72,7 +84,17 @@ def card(path):
         del data[key]
     if "repo" in data and any((plain(data["repo"]) + "/").startswith(line + "/") for line in blocked()):
         wrong.append("This repository is on the blocked list. Ask about it in an issue.")
-    return data, wrong
+    account = ACCOUNTS.match(data.get("repo", "") + "/")
+    if account and (right := re.sub("[^a-z0-9-]", "-", account[1].lower())) != owner:
+        wrong.append(f"The repository belongs to {safe(account[1])}, but the card is in parts/{owner}/. Move the card to parts/{right}/.")
+    return {**data, "by": owner, "name": name, "full": f"{owner}/{name}"}, wrong
+
+
+def places(folder):
+    """Everything in parts/, as parts/OWNER/NAME.toml or whatever is there. A link to a folder is not followed."""
+    top = Path(folder) / "parts"
+    inside = [y for x in (top.iterdir() if top.is_dir() else ()) for y in (x.iterdir() if x.is_dir() and not x.is_symlink() else [x])]
+    return sorted(str(x.relative_to(folder)) for x in inside)
 
 
 def twice(other):
@@ -80,17 +102,17 @@ def twice(other):
 
 
 def cards(folder=HERE):
-    """(all good cards by name, {file: its mistakes})."""
+    """(all good cards by their full name, {file: its mistakes})."""
     good, wrong, seen = [], {}, {}
-    for path in sorted((Path(folder) / "parts").iterdir()):
+    for place in places(folder):
         try:
-            data, mistakes = card(path)
+            data, mistakes = card(folder, place)
         except OSError:
             data, mistakes = {}, ["The file cannot be read."]
-        if "repo" in data and (other := seen.setdefault(plain(data["repo"]), path.name)) != path.name:
+        if "repo" in data and (other := seen.setdefault(plain(data["repo"]), place)) != place:
             mistakes.append(twice(other))
         if mistakes:
-            wrong[path.name] = mistakes
+            wrong[place] = mistakes
         else:
             good.append(data)
     return good, wrong

@@ -26,10 +26,11 @@ body:
     validations:
       required: true
   - type: input
-    id: by
+    id: owner
     attributes:
-      label: by
-      description: Your name on that host
+      label: owner
+      description: Your account on that host, in small letters. The part is then called owner/name
+      placeholder: you
     validations:
       required: true
   - type: textarea

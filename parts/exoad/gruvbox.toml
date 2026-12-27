@@ -1,7 +1,5 @@
-name = "gruvbox"
 does = "The gruvbox dark theme"
 repo = "https://github.com/exoad/mono-gruvbox"
-by = "exoad"
 about = "The whole screen in the colors of gruvbox dark, one color for each job."
 icon = "https://raw.githubusercontent.com/exoad/mono-gruvbox/main/icon.png"
 picture = "https://raw.githubusercontent.com/exoad/mono-gruvbox/main/picture.png"

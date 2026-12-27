@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.parse import quote, urljoin, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check import card, cards, plain, safe, twice
+from check import card, cards, places as files, plain, safe, twice
 
 SIZE = {"icon": 200_000, "picture": 2_000_000}
 KEYS = "repo", "icon", "picture", "site"
@@ -216,20 +216,20 @@ def pr(folder):
     out = subprocess.run(["git", "-C", folder, "diff", "--no-ext-diff", "--no-renames", "--name-status", "-z", "HEAD^1", "HEAD"],
                          check=True, capture_output=True).stdout.decode("utf-8", "replace").split("\0")
     changed, wrong = list(zip(out[::2], out[1::2])), {}
-    mine = [name for how, name in changed if how != "D" and re.fullmatch(r"parts/[^/]+", name)]
-    other = [name for _, name in changed if not re.fullmatch(r"parts/[^/]+", name)]
+    mine = [name for how, name in changed if how != "D" and name.startswith("parts/")]
+    other = [name for _, name in changed if not name.startswith("parts/")]
     if other:
         wrong["pull-request"] = ["This pull request also changes " + ", ".join(map(safe, other[:5])) + " and more" * (len(other) > 5)
-                                + ". Leave only your card, parts/NAME.toml, in it."]
+                                + ". Leave only your card, parts/OWNER/NAME.toml, in it."]
     if len(mine) > 10:
         return wrong | {"pull-request": ["These are more than 10 cards. Send them in smaller pull requests."]}
     everyone = {}
-    for path in Path(folder, "parts").glob("*.toml"):
-        if repo := card(path)[0].get("repo"):
-            everyone.setdefault(plain(repo), []).append(path.name)
+    for place in files(folder):
+        if repo := card(folder, place)[0].get("repo"):
+            everyone.setdefault(plain(repo), []).append(place)
     for name in mine:
-        data, mistakes = card(Path(folder, name))
-        same = [x for x in everyone.get(plain(data.get("repo", "")), []) if "parts/" + x != name]
+        data, mistakes = card(folder, name)
+        same = [x for x in everyone.get(plain(data.get("repo", "")), []) if x != name]
         mistakes += [twice(same[0])] if same else []
         if not any("blocked list" in x for x in mistakes):
             mistakes += [f"{key} {said}" for key in KEYS if key in data and (said := ask(key, data[key]))]
@@ -244,7 +244,7 @@ def week(state):
     for data in cards()[0]:
         for key in KEYS:
             if key in data and (said := ask(key, data[key])):
-                at = f"{data['name']} {key} {data[key]}"
+                at = f"{data['full']} {key} {data[key]}"
                 now[at] = [before.get(at, [0])[0] + 1, said]
                 print(at, *now[at])
     state.write_text(json.dumps(now))
