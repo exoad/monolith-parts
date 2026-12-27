@@ -11,8 +11,7 @@ from links import SIZE, Bad, download, host, image
 
 SITE, LIST = "https://mono.exoad.net", "https://github.com/exoad/monolith-parts"
 STYLE = "\n" + (HERE / "style.css").read_text("utf-8")  # the main page has the same text
-DOCS = False  # True as soon as /docs is there
-NAV = (("/parts/", "Parts"), *[("/docs/", "Docs")] * DOCS, ("https://github.com/exoad/monolith-beta", "GitHub"), ("https://discord.gg/Xgvx7bgr6V", "Discord"))
+NAV = (("/docs/", "Docs"), ("/parts/", "Parts"), ("https://github.com/exoad/monolith-beta", "GitHub"), ("https://discord.gg/Xgvx7bgr6V", "Discord"))
 SCRIPT = """
 const all = s => [...document.querySelectorAll(s)], q = document.querySelector("#q")
 const copy = b => {
