@@ -11,6 +11,7 @@ from links import SIZE, Bad, download, host, image
 
 SITE, LIST = "https://mono.exoad.net", "https://github.com/exoad/monolith-parts"
 STYLE = "\n" + (HERE / "style.css").read_text("utf-8")  # the main page has the same text
+THIRD = "Community generated content. Use at your own risk."
 NAV = (("/docs/", "Docs"), ("/parts/", "Parts"), ("https://github.com/exoad/monolith-beta", "GitHub"), ("https://discord.gg/Xgvx7bgr6V", "Discord"))
 SCRIPT = """
 const all = s => [...document.querySelectorAll(s)], q = document.querySelector("#q")
@@ -55,7 +56,7 @@ if (q) {
     }
     if (window.Highlight) {
       const marks = []
-      for (const [li] of cards) if (!li.hidden) for (const el of [link(li), li.querySelector("p")]) {
+      for (const [li] of cards) if (!li.hidden) for (const el of li.querySelectorAll("a, p")) {
         const node = el.firstChild, text = plain(node.data)
         if (node.length === text.length) for (const x of w) {
           const at = text.indexOf(x)
@@ -76,7 +77,7 @@ if (q) {
   const read = () => {
     const name = part()
     if (name) return step(name)
-    if (panel.open) panel.close()
+    if (panel.open) aside(() => panel.close())
     clearTimeout(timer)
     typing = 0
     const now = new URLSearchParams(location.search).get("q") || ""
@@ -111,15 +112,26 @@ if (q) {
     inside.replaceChildren(document.importNode(page, true))
     inside.querySelectorAll("[data-copy]").forEach(copy)
     for (const [b, by] of [["#before", -1], ["#after", 1]]) panel.querySelector(b).disabled = !near(by)
-    if (!panel.open) panel.showModal()
+    was?.classList.remove("on")
+    li.classList.add("on")
+    if (!panel.open) aside(() => panel.showModal())
+    li.scrollIntoView({ block: "nearest" })
     panel.scrollTop = 0
     if (way) inside.animate([{ opacity: 0, transform: `translateX(${way * 2}rem)` }, {}], { duration: 200, easing: "ease-out" })
+  }
+  // at the side of the panel there is room for the list: it moves over
+  const aside = change => {
+    const main = document.querySelector("main"), x = main.getBoundingClientRect().x
+    change()
+    const by = x - main.getBoundingClientRect().x
+    if (by) document.body.animate([{ transform: `translateX(${by}px)` }, {}], { duration: 250, easing: "ease-out" })
   }
   const go = by => { const li = near(by); if (li) step(link(li).textContent, by) }
   panel.querySelector("#before").onclick = () => go(-1)
   panel.querySelector("#after").onclick = () => go(1)
-  panel.querySelector("#close").onclick = () => panel.close()
-  panel.onclick = event => { if (event.target === panel && event.clientX < panel.getBoundingClientRect().left) panel.close() }
+  panel.querySelector("#close").onclick = () => aside(() => panel.close())
+  panel.oncancel = event => { event.preventDefault(); aside(() => panel.close()) }
+  panel.onclick = event => { if (event.target === panel && event.clientX < panel.getBoundingClientRect().left) aside(() => panel.close()) }
   panel.onkeydown = event => {
     if (event.target.matches("input") || event.ctrlKey || event.metaKey || event.altKey) return
     if (event.key === "ArrowLeft") go(-1)
@@ -129,6 +141,7 @@ if (q) {
     document.title = title
     if (part()) history.back()
     if (open) link(open).focus({ preventScroll: true }), open.scrollIntoView({ block: "nearest" })
+    open?.classList.remove("on")
     open = null
   }
   list.onpointerover = list.onfocusin = event => { const li = event.target.closest(".card"); if (li) load(link(li).pathname).catch(() => {}) }
@@ -193,7 +206,6 @@ def sha(text):
 
 
 def page(path, title, about, body):
-    warning = "" if "Nobody checks" in body else '<p class="all">Nobody checks the parts. What you install is on you.</p>\n'
     links = "".join(f'<a href="{to}"{" aria-current=true" * (to == "/parts/")}>{word}</a>' for to, word in NAV)
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -216,7 +228,8 @@ def page(path, title, about, body):
 {body}
 </main>
 <footer>
-{warning}<p>For agents: <a href="/parts/llms.txt">the steps</a>, <a href="/parts.txt">the list</a></p>
+<p class="all"><small>{THIRD}</small></p>
+<p>For agents: <a href="/parts/llms.txt">the steps</a>, <a href="/parts.txt">the list</a></p>
 <p><i>site made with zero bullshit</i></p>
 </footer>
 <script>{SCRIPT}</script>
@@ -290,26 +303,39 @@ def shot(part, more=""):
     return f'<div class="shot word {look}" aria-hidden="true">{icon(part, 64)}<span>{name}</span></div>'
 
 
-def card(part, head="h2"):
-    """One part in a list. The whole card is its link."""
-    text = " ".join([part["name"], part["does"], part.get("about", ""), part["by"], *part.get("tags", [])])
-    return f"""<li class="card" data-text="{e(" ".join(text.split()))}">
+def card(part):
+    """One part on the main page while they move. The whole card is its link."""
+    return f"""<li class="card">
 {shot(part, ' loading="lazy"')}
-<{head}><a href="/parts/{part["name"]}/">{part["name"]}</a></{head}>
+<h3><a href="/parts/{part["name"]}/">{part["name"]}</a></h3>
 <p>{e(part["does"])}</p>
 </li>"""
 
 
-def grid(parts, head="h3", more=""):
-    return f'<ul class="grid{" few" * (len(parts) < 3)}"{more}>\n' + "\n".join(card(x, head) for x in parts) + "\n</ul>"
+def row(part, head):
+    """One part in a list. The whole row is its link."""
+    text = " ".join([part["name"], part["does"], part.get("about", ""), part["by"], *part.get("tags", [])])
+    small = f'\n<p class="small">{", ".join(part["tags"])}</p>' if part.get("tags") else ""
+    return f"""<li class="card" data-text="{e(" ".join(text.split()))}">
+{shot(part, ' loading="lazy"')}
+<div>
+<{head}><a href="/parts/{part["name"]}/">{part["name"]}</a></{head}>
+<p>{e(part["does"])}</p>{small}
+</div>
+<p class="small by">by {e(part["by"])}</p>
+</li>"""
+
+
+def rows(parts, head="h3", more=""):
+    return f'<ul class="list"{more}>\n' + "\n".join(row(x, head) for x in parts) + "\n</ul>"
 
 
 def newest(good):
-    """For the main page: three cards, or from five parts on the newest twelve on the move."""
+    """For the main page: three rows, or from five parts on the newest twelve on the move."""
     if len(good) < 5:
-        return grid(good[:3]) + "\n"
+        return rows(good[:3]) + "\n"
     return ('<marquee class="run" behavior="alternate" scrollamount="1" scrolldelay="25" truespeed>\n<ul class="row">\n'
-            + "\n".join(card(x, "h3") for x in good[:12]) + "\n</ul>\n</marquee>\n")
+            + "\n".join(card(x) for x in good[:12]) + "\n</ul>\n</marquee>\n")
 
 
 def article(part):
@@ -336,7 +362,6 @@ def article(part):
 <p><small>No mono yet? <a href="/">Set up Monolith</a> first, then type <code>mono</code> in a terminal.</small></p></li>
 <li><a href="{e(part["repo"])}" rel="nofollow ugc noopener">Go to {e(host(part["repo"]))}</a>, where the code is</li>{zipped}
 </ul>
-<p><small>Nobody checks the parts. What you install is on you.</small></p>
 </div>
 {about}</article>"""
 
@@ -345,7 +370,7 @@ def one(part, good):
     """The page of one part."""
     name, mine = part["name"], set(part.get("tags", []))
     near = sorted((x for x in good if x is not part and mine & set(x.get("tags", []))), key=lambda x: -len(mine & set(x["tags"])))[:3]
-    more = '\n<section>\n<h2>More with the same tags</h2>\n' + grid(near).replace(" few", "") + "\n</section>" if near else ""
+    more = '\n<section>\n<h2>More with the same tags</h2>\n' + rows(near) + "\n</section>" if near else ""
     return page(f"parts/{name}/", f"{name} · Parts · Monolith", part["does"], f'<p><a href="/parts/">All parts</a></p>\n{article(part)}{more}')
 
 
@@ -353,8 +378,10 @@ def everything(good):
     """The page with all of them."""
     count = Counter(tag for x in good for tag in x.get("tags", []))
     often = sorted(count, key=lambda tag: (-count[tag], tag))[:12]
-    return page("parts/", "Parts · Monolith", "Things that people's Monoliths built, for yours.", f"""<h1 class="name">Parts</h1>
+    return page("parts/", "Parts · Monolith", "Things that people's Monoliths built, for yours.", f"""<div class="head">
+<h1 class="name">Parts</h1>
 <p class="text"><a href="/">Monolith</a> is an agent in your terminal that changes itself. These are parts that other people's Monoliths built. Open one and give it to yours.</p>
+</div>
 <form class="search" role="search" hidden>
 <label class="unseen" for="q">Search parts</label>
 <input id="q" type="search" placeholder="Search" autocomplete="off" autocapitalize="none" spellcheck="false" aria-keyshortcuts="/"><kbd aria-hidden="true">/</kbd>
@@ -364,7 +391,7 @@ def everything(good):
 <p class="tags">{tags(often)}</p>
 </div>
 <p id="none" hidden>Nobody has built that yet. Tell your mono to, then <a href="#add">add it</a>.</p>
-{grid(good, "h2", ' id="all"')}
+{rows(good, "h2", ' id="all"')}
 <section class="two how" id="add">
 <h2>Add yours</h2>
 <div>
@@ -376,6 +403,7 @@ def everything(good):
 <dialog class="panel" aria-labelledby="name">
 <div class="bar"><button type="button" id="before">previous</button><button type="button" id="after">next</button><button type="button" id="close">close</button></div>
 <div id="inside"></div>
+<p><small>{THIRD}</small></p>
 </dialog>""")
 
 
