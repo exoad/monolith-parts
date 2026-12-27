@@ -1,5 +1,7 @@
 @font-face { font-family: Monolith; src: url(/monolith.woff2) }
 @font-face { font-family: Parts; src: url(/parts/parts.woff2) }
+@font-face { font-family: Code; src: url(/font/code.woff2); font-display: swap }
+@font-face { font-family: Code; font-weight: bold; src: url(/font/code-bold.woff2); font-display: swap }
 :root { color-scheme: light }
 [hidden] { display: none !important }
 body { max-width: 61rem; margin: 0 auto; padding: 0 1.5rem; font: 1.125rem/1.5 "Times New Roman", Times, serif; color: black; background: white; overflow-wrap: break-word }
@@ -9,11 +11,15 @@ h2 { font-size: 1.75rem; line-height: 1.2 }
 h3 { font-size: 1.375rem; line-height: 1.2 }
 main { padding-top: 1.5rem }
 section { margin-top: 4rem }
-.text { max-width: 42rem; text-wrap: balance }
+/* whatever is set in Code has the ground and the dark colors of gruvbox light, hard contrast, on every page */
+pre, code, kbd, input[readonly] { font-family: Code, ui-monospace, Menlo, Consolas, monospace; font-variant-ligatures: none; color: #282828; background: #f9f5d7 }
+code, kbd { padding: .1em .3em; font-size: .85em; line-height: 1; -webkit-box-decoration-break: clone; box-decoration-break: clone }
+pre code { padding: 0; font-size: inherit; line-height: inherit; background: none }
+p { text-wrap: pretty }
 small, footer { font-size: 1rem }
 .name { font: 7rem/.8 Parts, serif; margin: 1rem 0 1.5rem }
 .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 0 3rem }
-.head .text { flex: 0 1 31rem }
+.head .text { flex: 1 1 26rem }
 .whole { font: min((100vw - 3rem) / 3.04, 20rem)/.8 Monolith, serif; margin: .5rem 0 1.5rem; white-space: nowrap }
 .top { display: grid; gap: 1.5rem 2rem; align-items: center }
 .top > * { min-width: 0 }
@@ -31,10 +37,11 @@ footer .all { flex-basis: 100% }
 form { gap: .5rem; margin: 0 0 .5rem }
 input, button { box-sizing: border-box; height: 2.75rem; font-size: 1rem }
 input { flex: 1; min-width: 0; padding: 0 .75rem }
+input[readonly] { border: 1px solid #d5c4a1; font-size: .875rem; text-overflow: ellipsis }
 button { width: 9rem }
 .search { position: sticky; top: 0; z-index: 2; margin: 1rem 0 .5rem; padding: .5rem 0; background: white }
 .search input { height: 3.5rem; font-size: 1.375rem; padding: 0 1rem }
-.search kbd { position: absolute; right: 1.25rem; line-height: 3.5rem; color: #666 }
+.search kbd { position: absolute; right: 1.25rem; top: 50%; translate: 0 -50%; font-size: .875rem }
 .search input:focus + kbd, .search input:not(:placeholder-shown) + kbd { display: none }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 .tags a { margin-right: .75rem }
@@ -75,6 +82,8 @@ tr > :first-child { position: sticky; left: 0; background: white; padding-left: 
 .list .word.big { font-size: 2.2rem }
 .list .word img { width: 3.5rem; height: 3.5rem }
 .list .word:has(img) span { display: none }
+.list .by { text-align: right }
+.list .by code { display: block; width: fit-content; margin: .3rem 0 0 auto }
 .small { font-size: 1rem; color: #555 }
 .card { position: relative }
 .card h2, .card h3 { margin: .75rem 0 .25rem; font-size: 1.375rem; overflow-wrap: anywhere }
@@ -121,7 +130,8 @@ dd { margin: 0 0 .75rem; overflow-wrap: anywhere }
 @media (hover: none) { .search kbd { display: none } }
 @media (max-width: 40rem) {
   .list .card { grid-template-columns: 6rem 1fr; gap: 0 1rem }
-  .list .by { grid-column: 2 }
+  .list .by { grid-column: 2; text-align: left }
+  .list .by code { display: inline; margin: 0 0 0 .25rem }
   .list .word { font-size: .7rem }
   .list .word.middle { font-size: 1rem }
   .list .word.big { font-size: 1.5rem }

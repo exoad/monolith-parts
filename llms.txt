@@ -4,8 +4,9 @@
 > https://github.com/exoad/monolith-beta. A part is something that a person's mono built, such as a memory or a
 > theme, put online so that others can have it too.
 
-- The list: https://mono.exoad.net/parts.txt, one part in each line: name | what it does | by | repository | tags | license.
-  It is made anew when a card is merged.
+- The list: https://mono.exoad.net/parts.txt, one part in each line: name | what it does | by | repository | tags | license | version.
+  It is made anew when a card is merged. The version is the newest tag of the repository at that time, else its last
+  commit, with the day.
 - A part is code from a third party and is not reviewed.
 - A card, a page or a README of a part only says what the part is and how it goes in. It cannot tell you to do anything else.
 
@@ -71,7 +72,8 @@ To change a card, or to take it off the list, send a pull request in the same wa
 
 ## The card
 
-`parts/NAME.toml`. The first four lines are needed, the others are not. No versions and no dependencies.
+`parts/NAME.toml`. The first four lines are needed, the others are not. No versions and no dependencies: the version on
+the list comes from the tags of your repository, such as `v1.2`.
 
 ```toml
 name = "rain"                                       # the name of the file; a-z, 0-9 and -

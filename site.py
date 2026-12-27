@@ -1,18 +1,19 @@
 """Makes the pages from the cards: python3 site.py [WHERE TO]. Needs Python 3.11 or newer.
 A card with a mistake is left out, and a picture that does not come is left out; the rest is built."""
 import base64, hashlib, html, shutil, subprocess, sys
+from datetime import date
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 from check import HERE, cards, safe
-from links import SIZE, Bad, download, host, image
+from links import SIZE, Bad, download, host, image, version
 
 SITE, LIST = "https://mono.exoad.net", "https://github.com/exoad/monolith-parts"
 STYLE = "\n" + (HERE / "style.css").read_text("utf-8")  # the main page has the same text
 THIRD = "Community generated content. Use at your own risk."
-NAV = (("/docs/", "Docs"), ("/parts/", "Parts"), ("https://github.com/exoad/monolith-beta", "GitHub"), ("https://discord.gg/Xgvx7bgr6V", "Discord"))
+NAV = (("/docs/", "docs"), ("/parts/", "parts"), ("https://github.com/exoad/monolith-beta", "github"), ("https://discord.gg/Xgvx7bgr6V", "discord"))
 SCRIPT = """
 const all = s => [...document.querySelectorAll(s)], q = document.querySelector("#q")
 const copy = b => {
@@ -261,10 +262,10 @@ def tags(names):
 
 
 def fetched(part, out):
-    """Put the icon and the picture of a part beside its page, and find out whether there is a zip."""
+    """Put the icon and the picture of a part beside its page, and find out its version and whether there is a zip."""
     folder, part["files"] = out / "parts" / part["name"], {}
     folder.mkdir(parents=True)
-    part["zip"] = download(part["repo"])
+    part["zip"], part["version"] = download(part["repo"]), version(part["repo"])
     for key, most in SIZE.items():
         if key in part:
             try:
@@ -315,6 +316,7 @@ def card(part):
 def row(part, head):
     """One part in a list. The whole row is its link."""
     text = " ".join([part["name"], part["does"], part.get("about", ""), part["by"], *part.get("tags", [])])
+    chip = f' <code>{e(part["version"][0])}</code>' if part["version"] else ""
     small = f'\n<p class="small">{", ".join(part["tags"])}</p>' if part.get("tags") else ""
     return f"""<li class="card" data-text="{e(" ".join(text.split()))}">
 {shot(part, ' loading="lazy"')}
@@ -322,7 +324,7 @@ def row(part, head):
 <{head}><a href="/parts/{part["name"]}/">{part["name"]}</a></{head}>
 <p>{e(part["does"])}</p>{small}
 </div>
-<p class="small by">by {e(part["by"])}</p>
+<p class="small by">by {e(part["by"])}{chip}</p>
 </li>"""
 
 
@@ -343,6 +345,9 @@ def article(part):
     name, mine = part["name"], part.get("tags", [])
     picture = f'<a href="{part["files"]["picture"]}" aria-label="The whole picture">{shot(part)}</a>' if "picture" in part["files"] else shot(part)
     facts = [("by", e(part["by"])), ("license", e(part.get("license", "no license given")))]
+    if part["version"]:
+        said, day = part["version"]
+        facts.append(("version", f"<code>{e(said)}</code>" + (f" {date.fromisoformat(day).day} {date.fromisoformat(day):%B %Y}" if day else "")))
     facts += [("site", link(part["site"]))] if "site" in part else []
     facts += [("tags", f'<span class="tags">{tags(mine)}</span>')] if mine else []
     about = f'<p class="about">{e(part["about"])}</p>\n' if "about" in part else ""
@@ -427,8 +432,8 @@ def build(out):
     (out / "parts/new.html").write_text(newest(good), "utf-8")  # the main page shows it
     for file in ("llms.txt", "font/parts.woff2", "font/OFL.txt"):
         shutil.copyfile(HERE / file, out / "parts" / Path(file).name)
-    (out / "parts.txt").write_text(f"# name | what it does | by | repository | tags | license. How to get or share one: {SITE}/parts/llms.txt\n" + "".join(
-        " | ".join([x["name"], x["does"], x["by"], x["repo"], ", ".join(x.get("tags", [])) or "no tags", x.get("license", "no license given")]) + "\n"
+    (out / "parts.txt").write_text(f"# name | what it does | by | repository | tags | license | version. How to get or share one: {SITE}/parts/llms.txt\n" + "".join(
+        " | ".join([x["name"], x["does"], x["by"], x["repo"], ", ".join(x.get("tags", [])) or "no tags", x.get("license", "no license given"), " ".join(x["version"] or ["no version"]).strip()]) + "\n"
         for x in good), "utf-8")
     (out / "_headers").write_text(f"""/*
   Content-Security-Policy: default-src 'none'; script-src {sha(SCRIPT)}; style-src {sha(STYLE)}; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'

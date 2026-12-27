@@ -13,7 +13,7 @@ SIZE = {"icon": 200_000, "picture": 2_000_000}
 KEYS = "repo", "icon", "picture", "site"
 PORT, CONTEXT, TRIES = 443, ssl.create_default_context(), 3
 ENV = {"PATH": os.environ.get("PATH", ""), "HOME": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
-       "GIT_TERMINAL_PROMPT": "0", "GIT_ALLOW_PROTOCOL": "https"}
+       "GIT_TERMINAL_PROMPT": "0", "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "https"}
 INSIDE = [ipaddress.ip_network(x) for x in ("64:ff9b::/96", "64:ff9b:1::/48", "2002::/16", "168.63.129.16/32")]  # an IPv4 address in an IPv6 one; and Azure's own, where the check runs
 
 
@@ -118,8 +118,8 @@ def git(*args, seconds=40):
     return out
 
 
-def repository(address):
-    """It must answer `git ls-remote` without a login, hold something, and have a README at the top."""
+def remote(address):
+    """(what pins git to the server that we have looked at, the final address) of a repository that answers without a login."""
     ending = "/info/refs?service=git-upload-pack"
     status, final, _ = fetch(address.rstrip("/") + ending)
     if status in (401, 403, 404):
@@ -129,7 +129,12 @@ def repository(address):
     final = final.removesuffix(ending)
     host = urlsplit(final).hostname
     ip = places(host)[0]
-    pin = "-c", f"http.curloptResolve={host}:{PORT}:" + (f"[{ip}]" if ":" in ip else ip)  # git goes where we have looked
+    return ("-c", f"http.curloptResolve={host}:{PORT}:" + (f"[{ip}]" if ":" in ip else ip)), final
+
+
+def repository(address):
+    """It must answer `git ls-remote` without a login, hold something, and have a README at the top."""
+    pin, final = remote(address)
     if not git(*pin, "ls-remote", "--", final).strip():
         raise Bad("is empty. Push your code first.")
     with tempfile.TemporaryDirectory() as folder:
@@ -140,6 +145,37 @@ def repository(address):
             raise Bad("has no files on its main branch. Push your code there.") from None
     if not any(re.match(r"readme(\.|$)", name, re.I) for name in names):
         raise Bad("has no README at the top. Add a README.md that says how an agent puts the part in.")
+
+
+VERSION = re.compile(r"v?(\d{1,9}(?:\.\d{1,9})*)([-+.]?[A-Za-z][A-Za-z0-9.+-]*)?")
+
+
+def order(tag):
+    """Sorts tags as versions: 1.10 after 1.9, and 2.0-rc1 before 2.0."""
+    numbers, more = VERSION.fullmatch(tag).groups()
+    return ([int(x) for x in numbers.split(".")], not more,
+            [(x.isdigit(), int(x) if x.isdigit() else 0, x) for x in re.findall(r"\d+|\D+", more or "")], tag)
+
+
+def version(address):
+    """(the newest tag that is a version, else the short commit; its day as 2026-12-27 or ""), or None if nobody answers."""
+    try:
+        pin, final = remote(address)
+        rows = [row.split("\t") for row in git(*pin, "ls-remote", "--", final, "HEAD", "refs/tags/*", seconds=20).splitlines()]
+        tags = {name.removeprefix("refs/tags/") for _, name in rows if name.startswith("refs/tags/")}
+        tag = max((x for x in tags if len(x) <= 20 and VERSION.fullmatch(x)), key=order, default=None)
+        said = tag or next(commit for commit, name in rows if name == "HEAD")[:7]
+        if not tag and not re.fullmatch("[0-9a-f]{7}", said):
+            return None
+    except (Bad, OSError, ValueError, StopIteration):
+        return None
+    try:  # only the commit itself is fetched
+        with tempfile.TemporaryDirectory() as folder:
+            git(*pin, "clone", "-q", "--bare", "--depth=1", "--filter=tree:0", "--no-tags", *(["--branch=" + tag] if tag else []), "--", final, folder + "/x", seconds=20)
+            commit = git("-C", folder + "/x", "cat-file", "commit", "HEAD")
+        return said, time.strftime("%Y-%m-%d", time.gmtime(int(re.search(r"^committer .* (\d{9,10}) [+-]\d{4}$", commit, re.M)[1])))
+    except (Bad, OSError, TypeError):
+        return said, ""
 
 
 HOSTS = {"github.com": ("GitHub", "/archive/HEAD.zip"), "codeberg.org": ("Codeberg", "/archive/HEAD.zip"),
