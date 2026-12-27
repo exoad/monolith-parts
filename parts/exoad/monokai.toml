@@ -1,0 +1,7 @@
+does = "The monokai theme"
+repo = "https://github.com/exoad/mono-monokai"
+about = "The whole screen in the colors of monokai, one color for each job."
+icon = "https://raw.githubusercontent.com/exoad/mono-monokai/main/icon.png"
+picture = "https://raw.githubusercontent.com/exoad/mono-monokai/main/picture.png"
+tags = ["theme", "dark"]
+license = "GLWTS"
