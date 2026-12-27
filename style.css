@@ -30,7 +30,7 @@ form { gap: .5rem; margin: 0 0 .5rem }
 input, button { box-sizing: border-box; height: 2.75rem; font-size: 1rem }
 input { flex: 1; min-width: 0; padding: 0 .75rem }
 button { width: 9rem }
-.search { position: relative; margin: 1.5rem 0 1rem }
+.search { position: sticky; top: 0; z-index: 2; margin: 1rem 0 .5rem; padding: .5rem 0; background: white }
 .search input { height: 3.5rem; font-size: 1.375rem; padding: 0 1rem }
 .search kbd { position: absolute; right: 1.25rem; line-height: 3.5rem; color: #666 }
 .search input:focus + kbd, .search input:not(:placeholder-shown) + kbd { display: none }
@@ -47,27 +47,54 @@ video { width: 100% }
 .about { white-space: pre-line }
 
 .table { overflow-x: auto; margin-bottom: 1rem }
-table { width: 100%; border-spacing: 0; font-size: 1rem; line-height: 1.25 }
+table { overflow-wrap: normal; width: 100%; border-spacing: 0; font-size: 1rem; line-height: 1.25 }
 th, td { padding: .6rem; border-bottom: 1px solid #bbb; text-align: center }
 tr > :first-child { position: sticky; left: 0; background: white; padding-left: 0; text-align: left; font-weight: normal }
 tr > :nth-child(2) { background: #fe8; font-weight: bold }
+.diff td, .diff th { border-color: white }
+.diff tr:first-child > * { border-color: #bbb; font-weight: normal }
+.diff tr > :nth-child(2) { background: white; font-weight: bold }
+.diff .yes { background: #dafbe1 }
+.diff .no { background: #ffebe9 }
+.diff .some { background: #fff8c5 }
+.diff .yes:nth-child(2) { background: #aceebb }
+.diff .no:nth-child(2) { background: #ffcecb }
 
-.grid { list-style: none; margin: 1.5rem 0; padding: 0; display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)) }
-.card { position: relative; display: flex; flex-direction: column; border: 1px solid #bbb }
-.card > div:last-child { flex: 1; display: flex; flex-direction: column; padding: 1rem }
-.card h2, .card h3 { display: flex; gap: .5rem; align-items: center; min-height: 2rem; margin: 0 0 .5rem; font-size: 1.375rem }
-.card h2 a, .card h3 a { min-width: 0 }
+.grid { list-style: none; margin: 1.5rem 0; padding: 0; display: grid; gap: 2.5rem 1.5rem; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)) }
+.card { position: relative }
+.card h2, .card h3 { margin: .75rem 0 .25rem; font-size: 1.375rem; overflow-wrap: anywhere }
 .card h2 a::after, .card h3 a::after { content: ""; position: absolute; inset: 0 }
-.card p { margin: 0 0 .5rem }
-.card .tags { flex: 1; font-size: 1rem }
-.card .tags a, .card button { position: relative; z-index: 1 }
-.shot { box-sizing: border-box; width: 100%; aspect-ratio: 16 / 10; border-bottom: 1px solid #bbb; object-fit: cover; object-position: top left }
-.word { display: grid; place-content: center; padding: 1rem; overflow: hidden; text-align: center; overflow-wrap: anywhere; font: 2.2rem/1 Parts, serif }
+.card a:focus { outline: none }
+.card:has(a:focus-visible) { outline: 3px solid black; outline-offset: 6px }
+.card p { margin: 0 }
+.shot { display: block; box-sizing: border-box; width: 100%; aspect-ratio: 16 / 10; border: 1px solid #bbb; object-fit: cover; object-position: top left }
+.card:hover .shot { border-color: black }
+.word { display: grid; gap: .75rem; place-content: center; justify-items: center; padding: 1rem; overflow: hidden; text-align: center; overflow-wrap: anywhere; font: 2.2rem/1 Parts, serif }
 .middle { font-size: 3.5rem }
 .big { font-size: 5rem }
+.run { display: block; margin: 1.5rem 0 }
+.row { list-style: none; margin: 0; padding: .25rem; display: flex; gap: 1.5rem; width: max-content }
+.row .card { flex: none; width: 17rem; white-space: normal }
+div.run { overflow-x: auto; padding: .75rem }
 
+.panel { position: fixed; inset: 0 0 0 auto; box-sizing: border-box; width: min(40rem, 100vw); max-width: none; height: 100dvh; max-height: none; margin: 0; border: 0; border-left: 1px solid black; padding: 0 1.5rem 2rem; color: black; background: white; overscroll-behavior: contain }
+.panel .bar { position: sticky; top: 0; z-index: 1; justify-content: flex-start; gap: .5rem; padding: .75rem 0; background: white }
+.panel button { width: auto; padding: 0 1rem }
+.panel .bar :last-child { margin-left: auto }
+.panel .part { display: block }
+.panel .shot { aspect-ratio: 2; margin-bottom: 1rem }
+.panel .word { aspect-ratio: 3 }
+html:has(.panel) { scrollbar-gutter: stable }
+html:has(.panel[open]) { overflow: hidden }
+.facts { display: flex; flex-wrap: wrap; gap: 0 2rem }
+.facts dd { margin: 0 }
+.ways { padding: 0; list-style: none }
+.ways li { padding: .9rem 0; border-top: 1px solid #bbb }
+.ways form, .ways p { margin: .5rem 0 0 }
+.ways button { width: 6rem }
+.said { background: #fe8 }
 .two { display: grid; gap: 0 3rem }
-.part form { margin-bottom: 1.5rem }
+::highlight(hit) { background: #fe8; color: black }
 .how + .how { margin-top: 2rem }
 .two > * { min-width: 0 }
 dt { font-weight: bold }
@@ -75,5 +102,16 @@ dd { margin: 0 0 .75rem; overflow-wrap: anywhere }
 .say { font-size: 2rem; line-height: 1.3 }
 @media (hover: none) { .search kbd { display: none } }
 @media (max-width: 30rem) { body { padding: 0 1rem } .whole { font-size: calc((100vw - 2rem) / 3.04) } .name { font-size: 5.5rem } nav { gap: 1.1rem } .bar .tags a { margin: 0 .75rem 0 0 } button { width: 8rem } }
-@media (min-width: 45rem) { .few { grid-template-columns: 1fr 1fr } .how { grid-template-columns: 14rem 1fr } .part { grid-template-columns: 1fr 14rem } }
+@media (min-width: 45rem) { .few { grid-template-columns: 1fr 1fr } .how { grid-template-columns: 14rem 1fr } .part { grid-template-columns: 1fr 1fr; align-items: start } }
 @media (min-width: 50rem) { .top { grid-template-columns: 1fr 1fr } .whole { font-size: min((50vw - 2.5rem) / 3.04, 9.7rem) } }
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .2s }
+  .card img.shot { transition: object-position .6s }
+  .card:hover img.shot, .card:focus-within img.shot { object-position: bottom left }
+  .word > span { transition: scale .2s }
+  .card:hover .word > span, .card:focus-within .word > span { scale: 1.1 }
+  .panel { translate: 100%; transition: translate .25s ease-out, display .25s allow-discrete, overlay .25s allow-discrete }
+  .panel[open] { translate: 0 }
+  @starting-style { .panel[open] { translate: 100% } }
+}

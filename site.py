@@ -7,29 +7,64 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 from check import HERE, cards, safe
-from links import SIZE, Bad, image
+from links import SIZE, Bad, download, host, image
 
 SITE, LIST = "https://mono.exoad.net", "https://github.com/exoad/monolith-parts"
 STYLE = "\n" + (HERE / "style.css").read_text("utf-8")  # the main page has the same text
-NAV = (("/parts/", "Parts"), ("https://github.com/exoad/monolith-beta", "GitHub"), ("https://discord.gg/Xgvx7bgr6V", "Discord"))
+DOCS = False  # True as soon as /docs is there
+NAV = (("/parts/", "Parts"), *[("/docs/", "Docs")] * DOCS, ("https://github.com/exoad/monolith-beta", "GitHub"), ("https://discord.gg/Xgvx7bgr6V", "Discord"))
 SCRIPT = """
 const all = s => [...document.querySelectorAll(s)], q = document.querySelector("#q")
-for (const b of all("button[data-copy]")) {
+const copy = b => {
+  const line = b.form.nextElementSibling, text = line.textContent
+  let timer
   b.hidden = false
   b.onclick = async () => {
-    b.textContent = await navigator.clipboard.writeText(b.dataset.copy).then(() => "copied", () => "not copied")
-    setTimeout(() => b.textContent = "copy prompt", 2000)
+    const good = await navigator.clipboard.writeText(b.previousElementSibling.value).then(() => true, () => false)
+    line.innerHTML = '<span class="said"></span>'
+    line.firstChild.textContent = good ? "Copied. " + text : "Not copied. The browser did not allow it."
+    clearTimeout(timer)
+    timer = setTimeout(() => line.textContent = text, 5000)
   }
+}
+all("[data-copy]").forEach(copy)
+if (!q) {  // the page of a part. It may have been opened as a panel before a reload: then the way back needs the list
+  const here = location.pathname
+  onpopstate = () => location.pathname !== here && location.reload()
 }
 if (q) {
   const plain = s => s.normalize("NFKD").replace(/\\p{M}/gu, "").toLowerCase()
-  const cards = all("#all > li").map(li => [li, plain(li.dataset.text)]), count = document.querySelector("#count")
+  const list = document.querySelector("#all"), key = q.form.querySelector("kbd"), panel = document.querySelector(".panel")
+  const still = matchMedia("(prefers-reduced-motion: reduce)"), link = li => li.querySelector("a")
+  const cards = all("#all > li").map(li => [li, plain(li.dataset.text), plain(link(li).textContent)]), count = document.querySelector("#count")
   const words = () => plain(q.value).split(/\\s+/).filter(Boolean), total = count.textContent
   let typing = 0, timer
   const show = () => {
     const w = words()
     let hits = 0
+    const was = new Map(cards.filter(([li]) => !li.hidden).map(([li]) => [li, li.getBoundingClientRect()]))
     for (const [li, text] of cards) hits += !(li.hidden = !w.every(x => text.includes(x)))
+    const named = cards.filter(([, , name]) => w.length && w.every(x => name.includes(x)))  // these come first
+    const order = [...named, ...cards.filter(x => !named.includes(x))].map(([li]) => li)
+    if (order.some((li, i) => li !== list.children[i])) list.append(...order)
+    if (!still.matches) for (const [li] of cards) {
+      if (li.hidden) continue
+      li.getAnimations().forEach(x => x.cancel())
+      const a = was.get(li), b = li.getBoundingClientRect(), x = a && a.x - b.x, y = a && a.y - b.y
+      if (b.y > innerHeight || a && !x && !y) continue
+      li.animate(a ? [{ transform: `translate(${x}px, ${y}px)` }, {}] : [{ opacity: 0 }, {}], { duration: 200, easing: "ease-out" })
+    }
+    if (window.Highlight) {
+      const marks = []
+      for (const [li] of cards) if (!li.hidden) for (const el of [link(li), li.querySelector("p")]) {
+        const node = el.firstChild, text = plain(node.data)
+        if (node.length === text.length) for (const x of w) {
+          const at = text.indexOf(x)
+          if (at >= 0) marks.push(new StaticRange({ startContainer: node, startOffset: at, endContainer: node, endOffset: at + x.length }))
+        }
+      }
+      CSS.highlights.set("hit", new Highlight(...marks))
+    }
     count.textContent = w.length ? hits + " of " + total : total
     document.querySelector("#none").hidden = hits > 0
     for (const a of all(".tags a")) w.includes(a.textContent) ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")
@@ -39,24 +74,107 @@ if (q) {
     const to = q.value.trim() ? "?q=" + encodeURIComponent(q.value.trim()) : location.pathname
     if (to !== (location.search || location.pathname)) history[how](null, "", to)
   }
-  const read = () => { clearTimeout(timer); typing = 0; q.value = new URLSearchParams(location.search).get("q") || ""; show() }
+  const read = () => {
+    const name = part()
+    if (name) return step(name)
+    if (panel.open) panel.close()
+    clearTimeout(timer)
+    typing = 0
+    const now = new URLSearchParams(location.search).get("q") || ""
+    if (now !== q.value.trim() || !now) q.value = now
+    show()
+  }
+
+  // the panel: the address is that of the part while it is open, and its contents are those of its own page
+  const part = () => (location.pathname.match(/^\\/parts\\/([a-z0-9-]+)\\/$/) || [])[1]
+  const title = document.title, inside = panel.querySelector("#inside"), pages = new Map()
+  let open  // the card that belongs to it
+  const load = to => {
+    if (!pages.has(to)) pages.set(to, fetch(to).then(got => got.ok ? got.text() : Promise.reject())
+      .then(text => new DOMParser().parseFromString(text, "text/html").querySelector("article")))
+    pages.get(to).catch(() => pages.delete(to))
+    return pages.get(to)
+  }
+  const near = by => {
+    const seen = [...list.children].filter(li => !li.hidden)
+    return seen[seen.indexOf(open) + by]
+  }
+  const step = async (name, way = 0) => {
+    const li = cards.map(x => x[0]).find(li => link(li).pathname === "/parts/" + name + "/")
+    const to = "/parts/" + name + "/", was = open
+    if (!li) return location.reload()
+    open = li
+    let page
+    try { page = await load(to) } catch { return location.assign(to) }
+    if (open !== li) return
+    if (part() !== name) history[part() ? "replaceState" : "pushState"](null, "", to)
+    document.title = name + " · Parts · Monolith"
+    inside.replaceChildren(document.importNode(page, true))
+    inside.querySelectorAll("[data-copy]").forEach(copy)
+    for (const [b, by] of [["#before", -1], ["#after", 1]]) panel.querySelector(b).disabled = !near(by)
+    if (!panel.open) panel.showModal()
+    panel.scrollTop = 0
+    if (way && !still.matches) inside.animate([{ opacity: 0, transform: `translateX(${way * 2}rem)` }, {}], { duration: 200, easing: "ease-out" })
+  }
+  const go = by => { const li = near(by); if (li) step(link(li).textContent, by) }
+  panel.querySelector("#before").onclick = () => go(-1)
+  panel.querySelector("#after").onclick = () => go(1)
+  panel.querySelector("#close").onclick = () => panel.close()
+  panel.onclick = event => { if (event.target === panel && event.clientX < panel.getBoundingClientRect().left) panel.close() }
+  panel.onkeydown = event => {
+    if (event.target.matches("input") || event.ctrlKey || event.metaKey || event.altKey) return
+    if (event.key === "ArrowLeft") go(-1)
+    if (event.key === "ArrowRight") go(1)
+  }
+  panel.onclose = () => {
+    document.title = title
+    if (part()) history.back()
+    if (open) link(open).focus({ preventScroll: true }), open.scrollIntoView({ block: "nearest" })
+    open = null
+  }
+  list.onpointerover = list.onfocusin = event => { const li = event.target.closest(".card"); if (li) load(link(li).pathname).catch(() => {}) }
+
+  // the arrows go from card to card
+  list.onkeydown = event => {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+    const seen = [...list.children].filter(li => !li.hidden), at = seen.indexOf(event.target.closest(".card"))
+    const top = seen[0].offsetTop, wide = seen.filter(li => li.offsetTop === top).length
+    const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -wide, ArrowDown: wide }[event.key]
+    if (!by) return
+    event.preventDefault()
+    if (seen[at + by]) link(seen[at + by]).focus()
+    else if (event.key === "ArrowUp") q.focus()
+  }
+  list.addEventListener("focusin", () => key.textContent = "arrows move, Enter opens")
+  list.addEventListener("focusout", () => key.textContent = "/")
   q.oninput = () => {
     show()
+    const top = list.getBoundingClientRect().top - q.form.offsetHeight
+    if (top < 0) scrollBy(0, top - 24)
     clearTimeout(timer)
     timer = setTimeout(() => keep(typing++ ? "replaceState" : "pushState"), 300)
   }
   q.onchange = () => { if (typing) keep("replaceState") }
-  q.form.onsubmit = event => event.preventDefault()
+  const first = () => list.querySelector("li:not([hidden]) a")?.focus()
+  q.form.onsubmit = event => { event.preventDefault(); first() }
+  q.onkeydown = event => { if (event.key === "ArrowDown") { event.preventDefault(); first() } }
   q.form.hidden = false
   onpopstate = onpageshow = read
   onkeydown = event => {
-    if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || event.target.matches("input:not([readonly])")) return
+    if (event.key !== "/" || panel.open || event.ctrlKey || event.metaKey || event.altKey || event.target.matches("input:not([readonly])")) return
     event.preventDefault()
     q.focus()
   }
   onclick = event => {
-    const a = event.target.closest(".tags a")
-    if (!a || event.ctrlKey || event.metaKey || event.shiftKey || event.button) return
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button) return
+    const li = event.target.closest(".card")
+    if (li && list.contains(li)) {
+      event.preventDefault()
+      if (typing) keep("replaceState")
+      return step(link(li).textContent)
+    }
+    const a = event.target.closest(".bar .tags a")
+    if (!a) return
     event.preventDefault()
     const w = words(), t = a.textContent
     q.value = (w.includes(t) ? w.filter(x => x !== t) : [...w, t]).join(" ")
@@ -76,6 +194,7 @@ def sha(text):
 
 
 def page(path, title, about, body):
+    warning = "" if "Nobody checks" in body else '<p class="all">Nobody checks the parts. What you install is on you.</p>\n'
     links = "".join(f'<a href="{to}"{" aria-current=true" * (to == "/parts/")}>{word}</a>' for to, word in NAV)
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -98,8 +217,7 @@ def page(path, title, about, body):
 {body}
 </main>
 <footer>
-<p class="all">Nobody checks the parts. What you install is on you.</p>
-<p>For agents: <a href="/parts/llms.txt">the steps</a>, <a href="/parts.txt">the list</a></p>
+{warning}<p>For agents: <a href="/parts/llms.txt">the steps</a>, <a href="/parts.txt">the list</a></p>
 <p><i>site made with zero bullshit</i></p>
 </footer>
 <script>{SCRIPT}</script>
@@ -116,13 +234,10 @@ def icon(part, size):
     return f'<img class="icon" src="{part["files"]["icon"]}" width="{size}" height="{size}" alt="">' if "icon" in part["files"] else ""
 
 
-def button(sentence, more=""):
-    """It only works with the script, which shows it."""
-    return f'<button type="button" data-copy="{e(sentence)}"{more} hidden>copy prompt</button>'
-
-
-def ask(sentence):
-    return f'<form>\n<input readonly value="{e(sentence)}" aria-label="Prompt for your mono">\n{button(sentence)}\n</form>'
+def ask(sentence, then):
+    """The button only works with the script, which shows it."""
+    return (f'<form>\n<input readonly value="{e(sentence)}" aria-label="Sentence for your mono">\n'
+            f'<button type="button" data-copy hidden>copy</button>\n</form>\n<p role="status">{then}</p>')
 
 
 def get(name):
@@ -134,9 +249,10 @@ def tags(names):
 
 
 def fetched(part, out):
-    """Put the icon and the picture of a part beside its page."""
+    """Put the icon and the picture of a part beside its page, and find out whether there is a zip."""
     folder, part["files"] = out / "parts" / part["name"], {}
     folder.mkdir(parents=True)
+    part["zip"] = download(part["repo"])
     for key, most in SIZE.items():
         if key in part:
             try:
@@ -166,21 +282,22 @@ def added():
         return {}
 
 
-def card(part, head="h2"):
-    """One part in a list."""
+def shot(part, more=""):
+    """The picture of a part, or its name in its place."""
     name, size = part["name"], len(part["name"])
+    if "picture" in part["files"]:
+        return f'<img class="shot" src="{part["files"]["picture"]}" alt=""{more}>'
     look = "big" if size < 8 else "middle" if size < 13 else ""
-    shot = (f'<img class="shot" src="{part["files"]["picture"]}" loading="lazy" alt="">' if "picture" in part["files"]
-            else f'<div class="shot word {look}" aria-hidden="true">{name}</div>')
-    text = " ".join([name, part["does"], part.get("about", ""), part["by"], *part.get("tags", [])])
+    return f'<div class="shot word {look}" aria-hidden="true">{icon(part, 64)}<span>{name}</span></div>'
+
+
+def card(part, head="h2"):
+    """One part in a list. The whole card is its link."""
+    text = " ".join([part["name"], part["does"], part.get("about", ""), part["by"], *part.get("tags", [])])
     return f"""<li class="card" data-text="{e(" ".join(text.split()))}">
-{shot}
-<div>
-<{head} id="part-{name}">{icon(part, 32)}<a href="/parts/{name}/">{name}</a></{head}>
+{shot(part, ' loading="lazy"')}
+<{head}><a href="/parts/{part["name"]}/">{part["name"]}</a></{head}>
 <p>{e(part["does"])}</p>
-<p class="tags">by {e(part["by"])}<br>{tags(part.get("tags", []))}</p>
-{button(get(name), f' aria-describedby="part-{name}"')}
-</div>
 </li>"""
 
 
@@ -188,29 +305,49 @@ def grid(parts, head="h3", more=""):
     return f'<ul class="grid{" few" * (len(parts) < 3)}"{more}>\n' + "\n".join(card(x, head) for x in parts) + "\n</ul>"
 
 
+def newest(good):
+    """For the main page: three cards, or from five parts on the newest twelve on the move."""
+    if len(good) < 5:
+        return grid(good[:3]) + "\n"
+    return ('<marquee class="run" behavior="alternate" scrollamount="1" scrolldelay="25" truespeed>\n<ul class="row">\n'
+            + "\n".join(card(x, "h3") for x in good[:12]) + "\n</ul>\n</marquee>\n")
+
+
+def article(part):
+    """All about one part: for its page, and the list takes it from there for the panel."""
+    name, mine = part["name"], part.get("tags", [])
+    picture = f'<a href="{part["files"]["picture"]}" aria-label="The whole picture">{shot(part)}</a>' if "picture" in part["files"] else shot(part)
+    facts = [("by", e(part["by"])), ("license", e(part.get("license", "no license given")))]
+    facts += [("site", link(part["site"]))] if "site" in part else []
+    facts += [("tags", f'<span class="tags">{tags(mine)}</span>')] if mine else []
+    about = f'<p class="about">{e(part["about"])}</p>\n' if "about" in part else ""
+    zipped = f'\n<li><a href="{e(part["zip"])}" rel="nofollow ugc noopener">Download</a> it as a zip</li>' if part["zip"] else ""
+    return f"""<article class="two part">
+<div>{picture}</div>
+<div>
+<h1 id="name">{icon(part, 32) if "picture" in part["files"] else ""} {name}</h1>
+<p>{e(part["does"])}</p>
+{about}<dl class="facts">
+{"".join(f"<div><dt>{key}</dt><dd>{value}</dd></div>" for key, value in facts)}
+</dl>
+<h2>Get it</h2>
+<ul class="ways">
+<li>Tell your mono
+{ask(get(name), "Paste it into your mono.")}
+<p><small>No mono yet? <a href="/">Set up Monolith</a> first, then type <code>mono</code> in a terminal.</small></p></li>
+<li><a href="{e(part["repo"])}" rel="nofollow ugc noopener">Go to {e(host(part["repo"]))}</a>, where the code is</li>{zipped}
+</ul>
+<p><small>Nobody checks the parts. What you install is on you.</small></p>
+</div>
+</article>"""
+
+
 def one(part, good):
     """The page of one part."""
     name, mine = part["name"], set(part.get("tags", []))
-    facts = [("by", e(part["by"])), ("license", e(part.get("license", "no license given"))), ("repository", link(part["repo"]))]
-    facts += [("site", link(part["site"]))] if "site" in part else []
-    facts += [("tags", f'<span class="tags">{tags(part["tags"])}</span>')] if mine else []
-    picture = f'<p><a href="{part["files"]["picture"]}"><img class="picture" src="{part["files"]["picture"]}" alt="Picture of {name}, full size"></a></p>\n' if "picture" in part["files"] else ""
-    about = f'<p class="about">{e(part["about"])}</p>\n' if "about" in part else ""
     near = sorted((x for x in good if x is not part and mine & set(x.get("tags", []))), key=lambda x: -len(mine & set(x["tags"])))[:3]
-    more = '<section>\n<h2>More with the same tags</h2>\n' + grid(near).replace(" few", "") + "\n</section>\n" if near else ""
-    return page(f"parts/{name}/", f"{name} · Parts · Monolith", part["does"], f"""<p><a href="/parts/">All parts</a></p>
-<div class="two part">
-<div>
-<h1>{icon(part, 64)} {name}</h1>
-<p>{e(part["does"])}</p>
-<p>Tell your mono:</p>
-{ask(get(name))}
-{picture}{about}</div>
-<dl>
-{"".join(f"<dt>{key}</dt><dd>{value}</dd>" for key, value in facts)}
-</dl>
-</div>
-{more}""")
+    more = '\n<section>\n<h2>More with the same tags</h2>\n' + grid(near).replace(" few", "") + "\n</section>" if near else ""
+    return page(f"parts/{name}/", f"{name} · Parts · Monolith", part["does"], f'<p><a href="/parts/">All parts</a></p>\n{article(part)}{more}')
 
 
 def everything(good):
@@ -218,7 +355,7 @@ def everything(good):
     count = Counter(tag for x in good for tag in x.get("tags", []))
     often = sorted(count, key=lambda tag: (-count[tag], tag))[:12]
     return page("parts/", "Parts · Monolith", "Things that people's Monoliths built, for yours.", f"""<h1 class="name">Parts</h1>
-<p class="text">A part is something that somebody's Monolith built, like a memory or a theme: copy its prompt, and yours gets it too.</p>
+<p class="text"><a href="/">Monolith</a> is an agent in your terminal that changes itself. These are parts that other people's Monoliths built. Open one and give it to yours.</p>
 <form class="search" role="search" hidden>
 <label class="unseen" for="q">Search parts</label>
 <input id="q" type="search" placeholder="Search" autocomplete="off" autocapitalize="none" spellcheck="false" aria-keyshortcuts="/"><kbd aria-hidden="true">/</kbd>
@@ -229,21 +366,18 @@ def everything(good):
 </div>
 <p id="none" hidden>Nobody has built that yet. Tell your mono to, then <a href="#add">add it</a>.</p>
 {grid(good, "h2", ' id="all"')}
-<section class="two how">
-<h2>Get one</h2>
+<section class="two how" id="add">
+<h2>Add yours</h2>
 <div>
-<p>Tell your mono, with the name of the part:</p>
-{ask(get("NAME"))}
+<p>Did your mono build something good? Tell it this, with the name of the part:</p>
+{ask(f"Share my NAME part. Follow {SITE}/parts/llms.txt", "Paste it into your mono. It asks you before anything becomes public.")}
+<p>Or by hand, <a href="{LIST}">on GitHub</a>.</p>
 </div>
 </section>
-<section class="two how" id="add">
-<h2>Add one</h2>
-<div>
-<p>Tell your mono, with the name of what it built:</p>
-{ask(f"Share my NAME part. Follow {SITE}/parts/llms.txt")}
-<p>Or by hand, on <a href="{LIST}">GitHub</a>.</p>
-</div>
-</section>""")
+<dialog class="panel" aria-labelledby="name">
+<div class="bar"><button type="button" id="before">previous</button><button type="button" id="after">next</button><button type="button" id="close">close</button></div>
+<div id="inside"></div>
+</dialog>""")
 
 
 def build(out):
@@ -263,14 +397,14 @@ def build(out):
         (out / "parts" / part["name"] / "index.html").write_text(one(part, good), "utf-8")
     (out / "parts/index.html").write_text(everything(good), "utf-8")
     (out / "404.html").write_text(page("parts/", "404 · Parts · Monolith", "Not here.", '<h1 class="name">404</h1>\n<p><a href="/parts/">All parts</a></p>'), "utf-8")
-    (out / "parts/new.html").write_text(grid(good[:3]) + "\n", "utf-8")  # the main page shows it
+    (out / "parts/new.html").write_text(newest(good), "utf-8")  # the main page shows it
     for file in ("llms.txt", "font/parts.woff2", "font/OFL.txt"):
         shutil.copyfile(HERE / file, out / "parts" / Path(file).name)
     (out / "parts.txt").write_text(f"# name | what it does | by | repository | tags | license. How to get or share one: {SITE}/parts/llms.txt\n" + "".join(
         " | ".join([x["name"], x["does"], x["by"], x["repo"], ", ".join(x.get("tags", [])) or "no tags", x.get("license", "no license given")]) + "\n"
         for x in good), "utf-8")
     (out / "_headers").write_text(f"""/*
-  Content-Security-Policy: default-src 'none'; script-src {sha(SCRIPT)}; style-src {sha(STYLE)}; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src {sha(SCRIPT)}; style-src {sha(STYLE)}; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
 

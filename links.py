@@ -142,6 +142,29 @@ def repository(address):
         raise Bad("has no README at the top. Add a README.md that says how an agent puts the part in.")
 
 
+HOSTS = {"github.com": ("GitHub", "/archive/HEAD.zip"), "codeberg.org": ("Codeberg", "/archive/HEAD.zip"),
+         "gitlab.com": ("GitLab", "/-/archive/HEAD/{name}-HEAD.zip")}  # where a repository can be had as one file
+
+
+def host(address):
+    """The name of the place where a repository is."""
+    name = urlsplit(address).hostname
+    return HOSTS.get(name, (name,))[0]
+
+
+def download(address):
+    """The address of the whole repository as a zip, or None if there is none for certain."""
+    address, place = address.rstrip("/").removesuffix(".git"), urlsplit(address).hostname
+    if place not in HOSTS:
+        return None
+    file = address + HOSTS[place][1].format(name=address.rpartition("/")[2])
+    try:
+        status, _, data = fetch(file, 4)
+    except Bad:
+        return None
+    return file if status == 200 and data.startswith(b"PK") else None
+
+
 def ask(key, address):
     """None, or what is wrong with this address."""
     try:
