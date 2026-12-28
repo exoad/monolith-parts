@@ -803,7 +803,7 @@ def everything(good, often, number, last, tag=None):
     title += f", page {number}" * (number > 1)
     head = f"""<div class="head">
 <h1 class="name">Parts</h1>
-<p class="text">Things other people's Monos built. <a href="#add">add yours</a></p>
+<p class="text">Things our Monos built. <a href="#add">add yours</a></p>
 </div>""" if first else '<h1 class="name">Parts</h1>'
     add = f"""
 <section class="two how" id="add">
@@ -814,7 +814,7 @@ def everything(good, often, number, last, tag=None):
 <p><a href="{LIST}">by hand</a></p>
 </div>
 </section>""" if first else ""
-    return page(address(number, tag).removeprefix("/"), f"{title} · Monolith", "Things other people's Monos built.", f"""{head}
+    return page(address(number, tag).removeprefix("/"), f"{title} · Monolith", "Things our Monos built.", f"""{head}
 <form class="search" role="search" hidden>
 <label class="unseen" for="q">Search</label>
 <input id="q" type="search" placeholder="Search" autocomplete="off" autocapitalize="none" spellcheck="false" aria-keyshortcuts="/"><kbd aria-hidden="true">/</kbd>
