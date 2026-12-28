@@ -57,7 +57,7 @@ body:
     id: tags
     attributes:
       label: tags
-      description: At most 5 words, a-z, 0-9 and -
+      description: At most 5 words, any but base; a-z, 0-9 and -
       placeholder: weather, status
   - type: input
     id: site

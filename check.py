@@ -13,6 +13,7 @@ NEEDED = ("does", "repo")
 WHERE = re.compile(r"parts/([a-z0-9-]{1,40})/([a-z0-9-]{1,40})\.toml")  # the owner and the name
 FOLDER = re.compile(r"[A-Za-z0-9_@+-][A-Za-z0-9._@+-]*(/[A-Za-z0-9_@+-][A-Za-z0-9._@+-]*)*")  # no part of it begins with a dot
 BADGES = ("base",)  # tags that we give, not a card
+ALIKE = str.maketrans("8435", "baes", "-")  # ba5e and base- look the same as base
 ACCOUNTS = re.compile(r"https://(?:github\.com|codeberg\.org|gitlab\.com)/([^/]+)/")  # here the address says who the owner is
 HOST = r"https://([a-z0-9-]+\.)+[a-z][a-z0-9-]+"
 REPO = re.compile(HOST + r"(/[A-Za-z0-9_~@+][A-Za-z0-9._~@:+-]*)+/?")
@@ -59,12 +60,14 @@ def card(folder, place):
     wrong += [f"The line `{key} = \"...\"` is missing." for key in NEEDED if key not in data]
     for key, text in list(data.items()):
         most = MOST.get(key)
+        if key == "tags" and isinstance(text, list):  # "#theme", as the pages show it, is theme
+            text = [x.removeprefix("#") if isinstance(x, str) else x for x in text]
         if key == "tags":
             if not isinstance(text, list) or len(text) > 5 or not all(
                     isinstance(x, str) and re.fullmatch(r"[a-z0-9-]{1,20}", x) for x in text):
                 wrong.append("tags must be a list of at most 5 words, each with only a-z, 0-9 and -, at most 20 characters.")
-            elif taken := [x for x in text if x in BADGES]:
-                wrong.append(f"The tag {taken[0]} is reserved for the pieces of Mono. Take it out.")
+            elif taken := [x for x in text if x.translate(ALIKE) in BADGES]:
+                wrong.append(f"The tag #{taken[0]} is reserved for the pieces of Mono. Take it out.")
             else:
                 data[key] = list(dict.fromkeys(text))
                 continue

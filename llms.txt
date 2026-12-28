@@ -96,7 +96,7 @@ Plain text.
 icon = "https://raw.githubusercontent.com/ACCOUNT/mono-rain/main/icon.png"         # best square, at most 200 KB
 picture = "https://raw.githubusercontent.com/ACCOUNT/mono-rain/main/picture.png"   # best at most 200 KB, never over 2 MB
 license = "MIT"                                     # one word; else the page says "none given"
-tags = ["weather", "status"]                        # at most 5; a-z, 0-9 and -
+tags = ["weather", "status"]                        # at most 5, any but base; a-z, 0-9 and -; shown as #weather
 site = "https://example.com"
 path = "parts/rain"                                 # several parts in one repository: the folder of this one, with its README
 ```

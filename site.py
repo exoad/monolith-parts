@@ -34,6 +34,7 @@ if (!q) {  // the page of a part. It may have been opened as a panel before a re
 }
 if (q) {
   const plain = s => s.normalize("NFKD").replace(/\\p{M}/gu, "").toLowerCase(), size = SIZE_OF_PAGE
+  const flat = s => plain(s).replace(/[-_]/g, "")
   const list = document.querySelector("#all"), key = q.form.querySelector("kbd"), panel = document.querySelector(".panel")
   const count = document.querySelector("#count"), pages = all(".pages"), end = document.querySelector("#end")
   const link = li => li.querySelector("a"), full = li => link(li).textContent, base = li => li.classList.contains("base")
@@ -41,12 +42,17 @@ if (q) {
   const words = () => plain(q.value).split(/\\s+/).filter(Boolean), asked = () => new URLSearchParams(location.search).get("q")?.trim() || ""
 
   // all parts, for the search: one file, fetched when somebody wants to search
+  const known = new Map()  // each tag, the most frequent first and base last, and how many parts have it
   let index, coming, found  // found: what the list shows now, from the index; without it the rows come from the pages
   const everything = () => coming ??= fetch("/parts/index.json").then(got => got.ok ? got.json() : Promise.reject()).then(rows => {
     index = rows.map(row => {
       const [by, name, does, tags] = row
-      return { row, full: by + "/" + name, base: by === "monolith", name: plain(by + "/" + name), text: plain([by + "/" + name, does, tags].join(" ")) }
+      return { row, full: by + "/" + name, base: by === "monolith", owner: flat(by), name: flat(name), path: flat(by + "/" + name),
+        tags: tags.split(" ").filter(Boolean), tagged: flat(tags), does: plain(does) }
     })
+    const count = {}
+    for (const part of index) for (const tag of part.tags) count[tag] = (count[tag] || 0) + 1
+    for (const [tag, n] of Object.entries(count).sort((a, b) => (a[0] === "base") - (b[0] === "base") || b[1] - a[1] || (a[0] < b[0] ? -1 : 1))) known.set(tag, n)
   }).catch(() => { coming = null; return Promise.reject() })
   const el = (tag, name, ...inside) => {
     const it = document.createElement(tag)
@@ -70,23 +76,63 @@ if (q) {
     if (!picture) shot.setAttribute("aria-hidden", "true")
     const a = el("a", "", el("span", "owner", by + "/"), name)
     a.href = to
-    const chip = el("code", "", version), small = el("p", "small", ...part.base ? [el("code", "", tags)] : [tags.replaceAll(" ", ", ")])
+    const chip = el("code", "", version), small = el("p", "small", part.base ? el("code", "", "#" + tags) : tags.replace(/\\S+/g, "#$&"))
     return el("li", part.base ? "card base" : "card", shot, el("div", "what", el("h2", "", a), el("p", "", does)), el("div", "by", ...version ? [chip] : [], ...tags ? [small] : []))
   }
   const rows = parts => parts.map(part => made.get(part.full) || made.set(part.full, make(part)).get(part.full))
-  const search = w => {
-    const named = [], other = [], own = [], ownOther = []
-    for (const part of index) {
-      if (!w.every(x => x === "base" ? part.base : part.text.includes(x))) continue
-      const first = w.length && w.every(x => part.name.includes(x))  // these come first
-      ;(part.base ? first ? own : ownOther : first ? named : other).push(part)
+  // how well a word fits: the name, its beginning, somewhere in it or the owner, a tag, the description. "base" is only the pieces of Mono
+  const rank = (part, x, y) => x === "base" ? part.base ? 3 : Infinity
+    : y && (part.name === y || part.path === y) ? 0 : y && (part.name.startsWith(y) || y.includes("/") && part.path.startsWith(y)) ? 1
+    : y && part.path.includes(y) ? 2 : y && part.tagged.includes(y) ? 3 : part.does.includes(x) ? 4 : undefined
+  // one letter wrong, missing, too many or two swapped, from 4 letters on; from 8 on twice
+  const slip = (a, b) => {
+    const most = a.length > 7 ? 2 : a.length > 3 ? 1 : 0
+    if (!most || Math.abs(a.length - b.length) > most) return false
+    let old, last = Array.from({ length: b.length + 1 }, (_, j) => j)
+    for (let i = 1; i <= a.length; i++) {
+      const now = [i]
+      for (let j = 1; j <= b.length; j++) {
+        now[j] = Math.min(last[j] + 1, now[j - 1] + 1, last[j - 1] + (a[i - 1] !== b[j - 1]))
+        if (old && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) now[j] = Math.min(now[j], old[j - 2] + 1)
+      }
+      if (Math.min(...now) > most) return false
+      old = last
+      last = now
     }
-    return [...named, ...other, ...own, ...ownOther]
+    return last[b.length] <= most
+  }
+  const like = (part, y) => [part.name, part.path, part.owner, ...part.row[1].split(/[-_]/), ...part.tags].some(b => slip(y, b))
+  const search = w => {
+    const tags = w.filter(x => x[0] === "#").map(x => x.slice(1)), free = w.filter(x => x[0] !== "#").map(x => [x, flat(x)])
+    const some = index.filter(part => tags.every(t => !t || (known.has(t) ? part.tags.includes(t) : part.tags.some(x => x.startsWith(t)))))
+    if (!free.length) return some
+    const whole = free.map(x => x[1]).join("")
+    const fits = loose => some.map(part => {
+      let sum = 0
+      for (const [x, y] of free) sum += rank(part, x, y) ?? (loose && like(part, y) ? 5 : Infinity)
+      if (loose && free.length > 1 && like(part, whole)) sum = Math.min(sum, 5)
+      return [part, part.name === whole && sum < Infinity ? 0 : sum]
+    }).filter(x => x[1] < Infinity).sort((a, b) => a[0].base - b[0].base || a[1] - b[1]).map(x => x[0])
+    const good = fits()
+    return good.length ? good : fits(true)
+  }
+
+  // a tag that is being typed: those that begin so stand in the row of tags
+  const row = document.querySelector(".bar .tags"), often = [...row.childNodes], tag = a => new URLSearchParams(a.search).get("q")
+  const begun = w => w.at(-1)?.[0] === "#" && !known.has(w.at(-1).slice(1)) && !/\\s$/.test(q.value)
+  const offers = w => begun(w) ? [...known].filter(([t]) => t.startsWith(w.at(-1).slice(1)) && !w.includes("#" + t)) : []
+  const take = t => {  // put a tag into the field, or take it out
+    const w = words()
+    if (begun(w)) w.pop()
+    q.value = (w.includes(t) ? w.filter(x => x !== t) : [...w.filter(x => "#" + x !== t), t]).join(" ")
+    typing = 0
+    show()
+    keep("pushState")
   }
   const mark = () => {
     if (!window.Highlight) return
-    const marks = [], w = words()
-    if (w.length) for (const el of list.querySelectorAll("a, .what p")) {
+    const marks = [], w = words().filter(x => x !== "#")
+    if (w.length) for (const el of list.querySelectorAll("a, p")) {
       const nodes = [...el.childNodes].map(x => x.firstChild ?? x), whole = nodes.map(x => x.data).join(""), text = plain(whole)
       const spot = at => { for (const n of nodes) { if (at <= n.length) return [n, at]; at -= n.length } }
       if (whole.length === text.length) for (const x of w) {
@@ -102,7 +148,13 @@ if (q) {
   // draws the first n rows of what the field asks for, then goes to y
   const show = (n = size, y) => {
     const w = words(), mine = ++turn
-    for (const a of all(".bar .tags a")) w.includes(a.textContent) ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")
+    const offered = offers(w)
+    row.replaceChildren(...begun(w) && index ? offered.slice(0, 50).flatMap(([t, n]) => {
+      const a = el("a", "", `#${t}\\u00a0${n}`)
+      a.href = "/parts/?q=%23" + t
+      return [a, " "]
+    }) : often)
+    for (const a of row.querySelectorAll("a")) w.includes(tag(a)) ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")
     if (!index) {
       if (!w.length && n <= list.children.length) return count.textContent = count.dataset.all, place(y)
       if (w.length) count.textContent = "searching"
@@ -126,7 +178,7 @@ if (q) {
     })
     mark()
     const seen = w.length ? found : index, own = seen.filter(x => x.base).length, theirs = seen.length - own
-    count.textContent = [theirs || !own ? theirs + (theirs === 1 ? " part" : " parts") : "", own ? own + " base" : ""].filter(Boolean).join(", ")
+    count.textContent = [begun(w) ? offered.length + (offered.length === 1 ? " tag" : " tags") : "", theirs || !own ? theirs + (theirs === 1 ? " part" : " parts") : "", own ? own + " base" : ""].filter(Boolean).join(", ")
     document.querySelector("#none").hidden = seen.length > 0
     for (const x of pages) x.hidden = w.length > 0 || x.id === "pages" && !rest()
     place(y)
@@ -295,9 +347,17 @@ if (q) {
     timer = setTimeout(settle, 300)
   }
   q.onchange = settle
-  const top = () => list.querySelector("a")?.focus()
-  q.form.onsubmit = event => { event.preventDefault(); top() }
-  q.onkeydown = event => { if (event.key === "ArrowDown") { event.preventDefault(); top() } }
+  const top = () => (begun(words()) && row.querySelector("a") || list.querySelector("a"))?.focus()
+  const complete = () => {
+    const [one] = offers(words())
+    if (one) take("#" + one[0]), q.value += " "
+    return one
+  }
+  q.form.onsubmit = event => { event.preventDefault(); complete() || top() }
+  q.onkeydown = event => {
+    if (event.key === "ArrowDown") event.preventDefault(), top()
+    if (event.key === "Tab" && !event.shiftKey && complete()) event.preventDefault()
+  }
   q.form.hidden = false
   onpopstate = read
   onpageshow = event => { if (event.persisted) read() }
@@ -317,11 +377,8 @@ if (q) {
     const a = event.target.closest(".bar .tags a")
     if (!a) return
     event.preventDefault()
-    const w = words(), t = a.textContent
-    q.value = (w.includes(t) ? w.filter(x => x !== t) : [...w, t]).join(" ")
-    typing = 0
-    show()
-    keep("pushState")
+    if (begun(words())) q.focus()  // the row changes under it
+    take(tag(a))
     q.scrollIntoView({ block: "nearest" })
   }
   read()
@@ -445,12 +502,12 @@ def called(part):
 
 
 def tags(names):
-    return " ".join(f'<a href="/parts/?q={name}">{name}</a>' for name in names)
+    return " ".join(f'<a href="/parts/?q=%23{name}">#{name}</a>' for name in names)
 
 
 def badges(part):
     """Tags that stand as a chip, where others have their version."""
-    return " ".join(f"<code>{x}</code>" for x in part.get("tags", []) if x in BADGES)
+    return " ".join(f"<code>#{x}</code>" for x in part.get("tags", []) if x in BADGES)
 
 
 def fetched(part, out):
@@ -572,7 +629,7 @@ def row(part, head):
     own, sign, names = "source" in part, tile(part), part.get("tags", [])
     small = f'<div class="shot word" aria-hidden="true">{icon(part, 64)}</div>' if str(sign).startswith("icon") else shot(part, True)
     said = f'<code>{e(part["version"][0])}</code>' if part["version"] else ""
-    said += f'<p class="small">{badges(part) if own else ", ".join(names)}</p>' if names else ""
+    said += f'<p class="small">{badges(part) if own else " ".join("#" + x for x in names)}</p>' if names else ""
     return (f'<li class="card{" base" * own}">{small}<div class="what"><{head}><a href="/parts/{part["full"]}/">{called(part)}</a></{head}>'
             f'<p>{e(part["does"])}</p></div><div class="by">{said}</div></li>')
 
@@ -729,7 +786,7 @@ def build(out):
         for x in good), "utf-8")
     there = {x["full"] for x in good}
     (out / "_redirects").write_text("".join(f"/parts/{old}{end} /parts/{new}/ 301\n" for old, new in OLD.items() if new in there for end in ("", "/"))
-                                    + "/parts/monolith /parts/?q=base 302\n/parts/monolith/ /parts/?q=base 302\n" * bool(own), "utf-8")
+                                    + "/parts/monolith /parts/?q=%23base 302\n/parts/monolith/ /parts/?q=%23base 302\n" * bool(own), "utf-8")
     (out / "_headers").write_text(f"""/*
   Content-Security-Policy: default-src 'none'; script-src 'self' {sha(SCRIPT)}; style-src 'self' {sha(STYLE)}; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
