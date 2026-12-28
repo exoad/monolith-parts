@@ -14,7 +14,7 @@ WHERE = re.compile(r"parts/([a-z0-9-]{1,40})/([a-z0-9-]{1,40})\.toml")  # the ow
 FOLDER = re.compile(r"[A-Za-z0-9_@+-][A-Za-z0-9._@+-]*(/[A-Za-z0-9_@+-][A-Za-z0-9._@+-]*)*")  # no part of it begins with a dot
 BADGES = ("base",)  # tags that we give, not a card
 ALIKE = str.maketrans("8435", "baes", "-")  # ba5e and base- look the same as base
-ACCOUNTS = re.compile(r"https://(?:github\.com|codeberg\.org|gitlab\.com)/([^/]+)/")  # here the address says who the owner is
+ACCOUNTS = re.compile(r"https://(?:github\.com|codeberg\.org|gitlab\.com)/([^/]+)/")  # here the address says who the owner is; no other host is taken
 HOST = r"https://([a-z0-9-]+\.)+[a-z][a-z0-9-]+"
 REPO = re.compile(HOST + r"(/[A-Za-z0-9_~@+][A-Za-z0-9._~@:+-]*)+/?")
 LINK = re.compile(HOST + r"(/[A-Za-z0-9._~@:+/%?=&,-]*)?")
@@ -81,6 +81,8 @@ def card(folder, place):
             wrong.append(f"{key} must not have a | in it.")
         elif key == "repo" and not REPO.fullmatch(text):
             wrong.append("repo must be the https address of a repository, such as https://codeberg.org/you/mono-memory.")
+        elif key == "repo" and not ACCOUNTS.match(text):
+            wrong.append("repo must be on github.com, codeberg.org or gitlab.com. There the address says whose part it is.")
         elif key in ("icon", "picture", "site") and not LINK.fullmatch(text):
             wrong.append(f"{key} must be an https address.")
         elif key == "path" and not FOLDER.fullmatch(text):

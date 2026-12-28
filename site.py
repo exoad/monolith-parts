@@ -14,7 +14,7 @@ SITE, LIST = "https://mono.exoad.net", "https://github.com/exoad/monolith-parts"
 STYLE = "\n" + (HERE / "style.css").read_text("utf-8")  # the main page has the same text
 THIRD = "Community generated content. Use at your own risk."
 OLD = {"gruvbox": "exoad/gruvbox", "memory": "exoad/memory"}  # addresses from before the owners
-PAGE = 20  # so many rows come at once
+PAGE, MOST = 20, 5  # rows on a page, and how many pages may stand below each other
 SMALL = 200_000  # a larger picture is not in the lists: they show the name. The page of the part has it
 SECONDS, AT_ONCE = 60, 32  # so long the repositories are asked, and so many at the same time
 NAV = (("/docs/", "docs"), ("/parts/", "parts"), ("https://github.com/exoad/monolith-beta", "github"), ("https://discord.gg/Xgvx7bgr6V", "discord"))
@@ -27,22 +27,28 @@ const copy = b => {  // a line in a field, or the code of a piece
     setTimeout(() => b.textContent = "copy", 2000)
   }
 }
-all("[data-copy]").forEach(copy)
-if (!q) {  // the page of a part. It may have been opened as a panel before a reload: then the way back needs the list
+const wake = place => {  // what works better with the script: the copy buttons, and a tag as a search
+  place.querySelectorAll("[data-copy]").forEach(copy)
+  for (const a of place.querySelectorAll(".tags a")) a.href = "/parts/?q=%23" + a.pathname.split("/")[3]
+}
+wake(document)
+const tagged = location.pathname.match(/^\\/parts\\/tag\\/([a-z0-9-]+)(?:\\/(\\d+))?$/)
+if (tagged) location.replace("/parts/?q=%23" + tagged[1] + (tagged[2] ? "&page=" + tagged[2] : ""))
+else if (!q) {  // the page of a part. It may have been opened as a panel before a reload: then the way back needs the list
   const here = location.pathname
   onpopstate = () => location.pathname !== here && location.reload()
-}
-if (q) {
+} else {
   const plain = s => s.normalize("NFKD").replace(/\\p{M}/gu, "").toLowerCase(), size = SIZE_OF_PAGE
   const flat = s => plain(s).replace(/[-_]/g, "")
   const list = document.querySelector("#all"), key = q.form.querySelector("kbd"), panel = document.querySelector(".panel")
-  const count = document.querySelector("#count"), pages = all(".pages"), end = document.querySelector("#end")
-  const link = li => li.querySelector("a"), full = li => link(li).textContent, base = li => li.classList.contains("base")
+  const count = document.querySelector("#count"), end = document.querySelector("#end")
+  const link = li => li.querySelector("a"), full = li => link(li).textContent
   const made = new Map([...list.children].map(li => [full(li), li]))  // every row there is, by its full name
   const words = () => plain(q.value).split(/\\s+/).filter(Boolean), asked = () => new URLSearchParams(location.search).get("q")?.trim() || ""
+  const asks = () => +(new URLSearchParams(location.search).get("page") || (location.pathname.match(/page\\/(\\d+)$/) || [])[1] || 1)  // which page of it
 
   // all parts, for the search: one file, fetched when somebody wants to search
-  const known = new Map()  // each tag, the most frequent first and base last, and how many parts have it
+  const known = new Map()  // each tag, the most frequent first, and how many parts have it
   let index, coming, found  // found: what the list shows now, from the index; without it the rows come from the pages
   const everything = () => coming ??= fetch("/parts/index.json").then(got => got.ok ? got.json() : Promise.reject()).then(rows => {
     index = rows.map(row => {
@@ -52,7 +58,7 @@ if (q) {
     })
     const count = {}
     for (const part of index) for (const tag of part.tags) count[tag] = (count[tag] || 0) + 1
-    for (const [tag, n] of Object.entries(count).sort((a, b) => (a[0] === "base") - (b[0] === "base") || b[1] - a[1] || (a[0] < b[0] ? -1 : 1))) known.set(tag, n)
+    for (const [tag, n] of Object.entries(count).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))) known.set(tag, n)
   }).catch(() => { coming = null; return Promise.reject() })
   const el = (tag, name, ...inside) => {
     const it = document.createElement(tag)
@@ -76,8 +82,8 @@ if (q) {
     if (!picture) shot.setAttribute("aria-hidden", "true")
     const a = el("a", "", el("span", "owner", by + "/"), name)
     a.href = to
-    const chip = el("code", "", version), small = el("p", "small", part.base ? el("code", "", "#" + tags) : tags.replace(/\\S+/g, "#$&"))
-    return el("li", part.base ? "card base" : "card", shot, el("div", "what", el("h2", "", a), el("p", "", does)), el("div", "by", ...version ? [chip] : [], ...tags ? [small] : []))
+    const chip = el("code", "", version), small = el("p", "small", tags.replace(/\\S+/g, "#$&"))
+    return el("li", "card", shot, el("div", "what", el("h2", "", a), el("p", "", does)), el("div", "by", ...version ? [chip] : [], ...tags ? [small] : []))
   }
   const rows = parts => parts.map(part => made.get(part.full) || made.set(part.full, make(part)).get(part.full))
   // how well a word fits: the name, its beginning, somewhere in it or the owner, a tag, the description. "base" is only the pieces of Mono
@@ -112,7 +118,7 @@ if (q) {
       for (const [x, y] of free) sum += rank(part, x, y) ?? (loose && like(part, y) ? 5 : Infinity)
       if (loose && free.length > 1 && like(part, whole)) sum = Math.min(sum, 5)
       return [part, part.name === whole && sum < Infinity ? 0 : sum]
-    }).filter(x => x[1] < Infinity).sort((a, b) => a[0].base - b[0].base || a[1] - b[1]).map(x => x[0])
+    }).filter(x => x[1] < Infinity).sort((a, b) => a[1] - b[1]).map(x => x[0])
     const good = fits()
     return good.length ? good : fits(true)
   }
@@ -144,9 +150,13 @@ if (q) {
     }
     CSS.highlights.set("hit", new Highlight(...marks))
   }
-  let turn = 0
-  // draws the first n rows of what the field asks for, then goes to y
-  const show = (n = size, y) => {
+  // the list shows the pages from `at` to `upto` of what the field asks for; without a search their rows come from the pages themselves
+  const own = +list.dataset.page, plainly = { at: own, upto: own, rows: [...list.children] }
+  let at = own, upto = own, turn = 0
+  const last = () => found ? Math.ceil(found.length / size) : +list.dataset.last
+  const address = n => found ? "/parts/?q=" + encodeURIComponent(q.value.trim()) + (n > 1 ? "&page=" + n : "") : n > 1 ? "/parts/page/" + n : "/parts/"
+  // draws page n of what the field asks for; then goes to `to`, a row and its height in the window
+  const show = (n = 1, to) => {
     const w = words(), mine = ++turn
     const offered = offers(w)
     row.replaceChildren(...begun(w) && index ? offered.slice(0, 50).flatMap(([t, n]) => {
@@ -155,71 +165,93 @@ if (q) {
       return [a, " "]
     }) : often)
     for (const a of row.querySelectorAll("a")) w.includes(tag(a)) ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")
-    if (!index) {
-      if (!w.length && n <= list.children.length) return count.textContent = count.dataset.all, place(y)
-      if (w.length) count.textContent = "searching"
-      const from = scrollY
-      return everything().then(() => mine === turn && show(n, scrollY === from ? y : undefined), () => {
-        if (mine !== turn) return
-        placed = true
-        if (w.length) count.textContent = "Not loaded. Type again."
+    if (w.length && !index) {
+      count.textContent = "searching"
+      return everything().then(() => mine === turn && show(n, to), () => {
+        if (mine === turn) count.textContent = "Not loaded. Type again."
       })
     }
-    found = w.length ? search(w) : index.slice(+list.dataset.from)
+    found = w.length ? search(w) : null
+    if (found) at = upto = Math.max(1, Math.min(n, last()))
+    else ({ at, upto } = plainly)
     const was = new Map([...list.children].map(li => [li, li.getBoundingClientRect()]))
-    const order = rows(found.slice(0, n))
+    const order = found ? rows(found.slice((at - 1) * size, at * size)) : plainly.rows
     if (order.length !== list.children.length || order.some((li, i) => li !== list.children[i])) list.replaceChildren(...order)
     const now = order.map(li => li.getBoundingClientRect())
-    if (y === undefined) order.forEach((li, i) => {
+    if (!to) order.forEach((li, i) => {
       li.getAnimations().forEach(x => x.cancel())
       const a = was.get(li), b = now[i], by = a && a.y - b.y
       if (b.y > innerHeight || a && !by) return
       li.animate(a ? [{ transform: `translateY(${by}px)` }, {}] : [{ opacity: 0 }, {}], { duration: 200, easing: "ease-out" })
     })
     mark()
-    const seen = w.length ? found : index, own = seen.filter(x => x.base).length, theirs = seen.length - own
-    count.textContent = [begun(w) ? offered.length + (offered.length === 1 ? " tag" : " tags") : "", theirs || !own ? theirs + (theirs === 1 ? " part" : " parts") : "", own ? own + " base" : ""].filter(Boolean).join(", ")
-    document.querySelector("#none").hidden = seen.length > 0
-    for (const x of pages) x.hidden = w.length > 0 || x.id === "pages" && !rest()
-    place(y)
+    count.textContent = (begun(w) ? offered.length + (offered.length === 1 ? " tag, " : " tags, ") : "") + (found ? found.length + (found.length === 1 ? " part" : " parts") : count.dataset.all)
+    document.querySelector("#none").hidden = !found || found.length > 0
+    if (to && made.get(to.row)?.isConnected) scrollBy(0, made.get(to.row).getBoundingClientRect().top - to.top)
+    turned()
     look()
   }
 
-  // more rows when the end comes near
-  const next = () => document.querySelector("#pages [rel=next]")
-  const rest = () => found ? list.children.length < found.length : !!next()
+  // the numbers above and below the list, as pager() in site.py makes them
+  const seen = () => [...list.children].findLast(li => li.getBoundingClientRect().top < innerHeight / 2) || list.firstElementChild
+  const here = () => Math.min(upto, at + Math.max(0, Math.floor([...list.children].indexOf(seen()) / size)))
+  let drawn = ""
+  const turned = () => {
+    const now = here(), end = last(), some = [...new Set([1, now - 1, now, now + 1, end])].filter(n => n > 0 && n <= end), all_ = []
+    for (const n of some) {
+      const gap = n - (all_.at(-1) ?? 0) - 1
+      if (gap) all_.push(gap === 1 ? n - 1 : "…")
+      all_.push(n)
+    }
+    if (drawn === (drawn = address(0) + all_ + " " + now)) return
+    const to = (n, text = n) => {
+      if (n === now && text === n) {
+        const it = el("b", "", n)
+        it.setAttribute("aria-current", "page")
+        return it
+      }
+      const a = el("a", "", text)
+      a.href = address(n)
+      return a
+    }
+    for (const x of all(".pages")) {
+      x.hidden = end < 2
+      if (!x.contains(document.activeElement)) x.replaceChildren(...now > 1 ? [to(now - 1, "previous")] : [], ...all_.map(n => n === "…" ? n : to(n)).map(x => el("span", "", x)), ...now < end ? [to(now + 1, "next")] : [])
+    }
+  }
+
+  // more rows when the end comes near: up to MOST pages stand below each other, then the numbers lead on
   let busy
   const more = () => busy ??= (async () => {
-    if (!found && index) found = index.slice(+list.dataset.from)
-    if (!rest()) return
-    if (found) {
-      const at = list.children.length
-      list.append(...rows(found.slice(at, at + size)))
-      if (!rest()) document.querySelector("#pages").hidden = true
-      return mark()
+    if (upto >= last()) return
+    const was = found, n = upto + 1
+    if (found) list.append(...rows(found.slice(upto * size, n * size)))
+    else {
+      const got = await fetch(address(n))
+      if (!got.ok) throw 0
+      const page = new DOMParser().parseFromString(await got.text(), "text/html")
+      if (found !== was) return  // a search was faster
+      for (const li of page.querySelectorAll("#all > li")) if (!made.get(full(li))?.isConnected) made.set(full(li), li), list.append(document.adoptNode(li))
+      Object.assign(plainly, { upto: n, rows: [...list.children] })
     }
-    const got = await fetch(next().href)
-    if (!got.ok) throw 0
-    const page = new DOMParser().parseFromString(await got.text(), "text/html")
-    if (found) return  // a search was faster
-    for (const li of page.querySelectorAll("#all > li")) if (!made.has(full(li))) made.set(full(li), li), list.append(document.adoptNode(li))
-    const to = page.querySelector("#pages [rel=next]")
-    if (to) next().href = to.getAttribute("href")
-    else next().remove(), document.querySelector("#pages").hidden = true
+    upto = n
+    mark()
   })().finally(() => busy = null)
   const eye = new IntersectionObserver(seen => {
-    if (seen.at(-1).isIntersecting && rest() && !halt) more().then(look, () => {})  // it did not come: the link to the next page is still there
+    if (seen.at(-1).isIntersecting && upto < last() && upto - at < MOST - 1 && !halt) more().then(look, () => {})  // it did not come: the numbers are still there
   }, { rootMargin: "0px 0px 800px" })
   let halt = !!location.hash, was = scrollY  // somebody went to "Add yours", below the list: no more rows before they scroll up
   onhashchange = () => { halt = !!location.hash; was = scrollY }
   const look = () => { eye.unobserve(end); eye.observe(end) }
 
-  // the place in the list is kept with its address: how many rows, and how far down
-  let placed = false, resting
-  const place = y => { if (y !== undefined) scrollTo(0, y); placed = true }
+  // the address follows the page that is seen, and keeps the row that is seen and its height in the window
+  let resting
   const save = () => {
     clearTimeout(resting)
-    if (placed && !part() && asked() === q.value.trim()) history.replaceState({ n: list.children.length, y: scrollY }, "")
+    if (part() || asked() !== q.value.trim() || words().length && !found) return
+    turned()
+    const li = seen(), to = address(here())
+    history.replaceState(li && scrollY ? { row: full(li), top: li.getBoundingClientRect().top } : {}, "", to + location.hash)
   }
   history.scrollRestoration = "manual"
   onscroll = () => {
@@ -233,8 +265,8 @@ if (q) {
   let typing = 0, timer
   const keep = how => {
     clearTimeout(timer)
-    const to = q.value.trim() ? "?q=" + encodeURIComponent(q.value.trim()) : location.pathname
-    if (to !== (location.search || location.pathname)) history[how](null, "", to)
+    const to = q.value.trim() ? "/parts/?q=" + encodeURIComponent(q.value.trim()) + (at > 1 && found ? "&page=" + at : "") : address(at)
+    if (to !== location.pathname + location.search) history[how](null, "", to)
     save()
   }
   const settle = () => { if (asked() !== q.value.trim() && !part()) keep(typing++ ? "replaceState" : "pushState") }
@@ -242,16 +274,18 @@ if (q) {
   const read = () => {
     const name = part()
     if (name) return step(name)
-    const still = stay || panel.open, { n, y } = history.state || {}
+    const still = stay || panel.open, state = history.state, to = state?.row && state, n = asks()
     stay = false
     if (panel.open) aside(() => panel.close())
     clearTimeout(timer)
     typing = 0
-    if (first || asked() !== q.value.trim()) {
+    if (!asked() && (n < plainly.at || n > plainly.upto)) return location.reload()  // rows that are not here
+    if (first || asked() !== q.value.trim() || n < at || n > upto) {
       q.value = asked()
-      show(n, y)
+      show(n, to)
     } else if (still) save()
-    else if (y !== undefined) scrollTo(0, y)
+    else if (to && made.get(to.row)?.isConnected) scrollBy(0, made.get(to.row).getBoundingClientRect().top - to.top)
+    else scrollTo(0, 0)
     first = false
   }
 
@@ -279,14 +313,14 @@ if (q) {
     }
     document.title = name + " · Parts · Monolith"
     inside.replaceChildren(document.importNode(page, true))
-    inside.querySelectorAll("[data-copy]").forEach(copy)
-    panel.querySelector("#third").hidden = base(li)
+    wake(inside)
+    panel.querySelector("#third").hidden = name.startsWith("monolith/")
     was?.classList.remove("on")
     li.classList.add("on")
     if (!panel.open) aside(() => panel.showModal())
     li.scrollIntoView({ block: "nearest" })
     panel.querySelector("#before").disabled = !near(-1)
-    panel.querySelector("#after").disabled = !near(1) && !rest()
+    panel.querySelector("#after").disabled = !near(1) && upto >= last()
     panel.scrollTop = 0
     if (way) inside.animate([{ opacity: 0, transform: `translateX(${way * 2}rem)` }, {}], { duration: 200, easing: "ease-out" })
   }
@@ -339,10 +373,13 @@ if (q) {
   list.addEventListener("focusin", () => key.textContent = "arrows, Enter")
   list.addEventListener("focusout", () => key.textContent = "/")
   q.onfocus = () => { everything().catch(() => {}) }
+  const up = () => {  // to the first row, below the field
+    const by = list.getBoundingClientRect().top - q.form.offsetHeight
+    if (by < 0) scrollBy(0, by - 24)
+  }
   q.oninput = () => {
     show()
-    const top = list.getBoundingClientRect().top - q.form.offsetHeight
-    if (top < 0) scrollBy(0, top - 24)
+    up()
     clearTimeout(timer)
     timer = setTimeout(settle, 300)
   }
@@ -374,6 +411,15 @@ if (q) {
       settle()
       return step(full(li))
     }
+    const number = event.target.closest(".pages a")
+    if (number && words().length) {  // without a search it is a link like any other
+      event.preventDefault()
+      show(+new URL(number.href).searchParams.get("page") || 1)
+      keep("pushState")
+      top()
+      up()
+      return
+    }
     const a = event.target.closest(".bar .tags a")
     if (!a) return
     event.preventDefault()
@@ -384,7 +430,7 @@ if (q) {
   read()
   look()
 }
-""".replace("SIZE_OF_PAGE", str(PAGE))
+""".replace("SIZE_OF_PAGE", str(PAGE)).replace("MOST", str(MOST))
 e = html.escape
 
 
@@ -502,12 +548,7 @@ def called(part):
 
 
 def tags(names):
-    return " ".join(f'<a href="/parts/?q=%23{name}">#{name}</a>' for name in names)
-
-
-def badges(part):
-    """Tags that stand as a chip, where others have their version."""
-    return " ".join(f"<code>#{x}</code>" for x in part.get("tags", []) if x in BADGES)
+    return " ".join(f'<a href="/parts/tag/{name}">#{name}</a>' for name in names)
 
 
 def fetched(part, out):
@@ -626,11 +667,11 @@ def card(part):
 
 def row(part, head):
     """One part in a list. The whole row is its link. The script makes the same from a line of index.json."""
-    own, sign, names = "source" in part, tile(part), part.get("tags", [])
+    sign, names = tile(part), part.get("tags", [])
     small = f'<div class="shot word" aria-hidden="true">{icon(part, 64)}</div>' if str(sign).startswith("icon") else shot(part, True)
     said = f'<code>{e(part["version"][0])}</code>' if part["version"] else ""
-    said += f'<p class="small">{badges(part) if own else " ".join("#" + x for x in names)}</p>' if names else ""
-    return (f'<li class="card{" base" * own}">{small}<div class="what"><{head}><a href="/parts/{part["full"]}/">{called(part)}</a></{head}>'
+    said += f'<p class="small">{" ".join("#" + x for x in names)}</p>' if names else ""
+    return (f'<li class="card">{small}<div class="what"><{head}><a href="/parts/{part["full"]}/">{called(part)}</a></{head}>'
             f'<p>{e(part["does"])}</p></div><div class="by">{said}</div></li>')
 
 
@@ -654,14 +695,14 @@ def newest(good):
 
 def article(part):
     """All about one part: for its page, and the list takes it from there for the panel."""
-    mine, own = [x for x in part.get("tags", []) if x not in BADGES], "source" in part
+    names, own = part.get("tags", []), "source" in part
     picture = f'<a href="/parts/{part["full"]}/{part["files"]["picture"]}" aria-label="Picture">{shot(part)}</a>' if "picture" in part["files"] else shot(part)
     facts = [("license", e(part.get("license", "none given")))]
     if part["version"]:
         said, day = part["version"]
-        facts.append(("version", f"{badges(part)} <code>{e(said)}</code>".strip() + (f" {date.fromisoformat(day).day} {date.fromisoformat(day):%B %Y}" if day else "")))
+        facts.append(("version", f"<code>{e(said)}</code>" + (f" {date.fromisoformat(day).day} {date.fromisoformat(day):%B %Y}" if day else "")))
     facts += [("site", link(part["site"]))] if "site" in part else []
-    facts += [("tags", f'<span class="tags">{tags(mine)}</span>')] if mine else []
+    facts += [("tags", f'<span class="tags">{tags(names)}</span>')] if names else []
     about = f'<p class="about">{e(part["about"])}</p>\n' if "about" in part else ""
     zipped = f'\n<span><a href="{e(part["zip"])}" rel="nofollow ugc noopener">zip</a>{" whole repository" * ("path" in part)}</span>' if part["zip"] else ""
     where = inside(part["repo"], part.get("path", ""))
@@ -695,28 +736,33 @@ def one(part, good, tagged):
     return page(f"parts/{name}/", f"{name} · Parts · Monolith", part["does"], f"{article(part)}{more}", "source" not in part)
 
 
-def address(number):
-    return f"/parts/page/{number}" if number > 1 else "/parts/"
+def address(number, tag=None):
+    return (f"/parts/tag/{tag}" + f"/{number}" * (number > 1)) if tag else f"/parts/page/{number}" if number > 1 else "/parts/"
 
 
-def turn(number, last, more=""):
-    """The links from page to page, for those without the script."""
-    links = [f'<a rel="prev" href="{address(number - 1)}">previous</a>' if number > 1 else "", f"page {number} of {last}",
-             f'<a rel="next" href="{address(number + 1)}">next</a>' if number < last else ""]
-    return f'<p class="pages"{more}>{" ".join(x for x in links if x)}</p>'
+def pager(number, last, tag=None):
+    """The numbers above and below the list. The script draws the same."""
+    if last < 2:
+        return '<nav class="pages" aria-label="Pages of the list" hidden></nav>'
+    some, out = sorted({1, number - 1, number, number + 1, last} & set(range(1, last + 1))), []
+    for before, n in zip([0, *some], some):
+        out += [n - 1] if n - before == 2 else ["…"] if n - before > 2 else []
+        out.append(n)
+    links = [f'<span>{n if n == "…" else f"""<b aria-current="page">{n}</b>""" if n == number else f"""<a href="{address(n, tag)}">{n}</a>"""}</span>' for n in out]
+    links = [f'<a href="{address(number - 1, tag)}">previous</a>'] * (number > 1) + links + [f'<a href="{address(number + 1, tag)}">next</a>'] * (number < last)
+    return f'<nav class="pages" aria-label="Pages of the list">{" ".join(links)}</nav>'
 
 
-def everything(good, number, last):
-    """A page of the list. The script adds the rows of the next ones to it."""
-    count, first = Counter(tag for x in good for tag in x.get("tags", [])), number == 1
-    often = sorted(set(count) - set(BADGES), key=lambda tag: (-count[tag], tag))[:12] + [x for x in BADGES if x in count]
-    theirs, start = len(good) - count["base"], PAGE * (number - 1)
-    said = ", ".join(x for x in (f"{theirs} part{'s' * (theirs != 1)}", f"{count['base']} base" if count["base"] else "") if x)
-    title = "Parts" if first else f"Parts, page {number}"
+def everything(good, often, number, last, tag=None):
+    """A page of the list, or of the parts with one tag. The script adds the rows of the next ones to it; for a tag it goes to the search."""
+    first, start = number == 1 and not tag, PAGE * (number - 1)
+    said = f"{len(good)} part{'s' * (len(good) != 1)}"
+    title = f"#{tag}" * bool(tag) or "Parts"
+    title += f", page {number}" * (number > 1)
     head = f"""<div class="head">
 <h1 class="name">Parts</h1>
-<p class="text">Things other people's Monos built. <a href="#add">add yours</a></p>
-</div>""" if first else '<h1 class="name">Parts</h1>'
+<p class="text">Every piece of Mono, and what others built. <a href="#add">add yours</a></p>
+</div>""" if first else f'<h1 class="name">Parts</h1>\n<p><a href="/parts/">All parts</a></p>' if tag else '<h1 class="name">Parts</h1>'
     add = f"""
 <section class="two how" id="add">
 <h2>Add yours</h2>
@@ -726,19 +772,20 @@ def everything(good, number, last):
 <p><a href="{LIST}">by hand</a></p>
 </div>
 </section>""" if first else ""
-    return page(address(number).removeprefix("/"), f"{title} · Monolith", "Things other people's Monos built.", f"""{head}
+    return page(address(number, tag).removeprefix("/"), f"{title} · Monolith", "Every piece of Mono, and what others built.", f"""{head}
 <form class="search" role="search" hidden>
 <label class="unseen" for="q">Search</label>
 <input id="q" type="search" placeholder="Search" autocomplete="off" autocapitalize="none" spellcheck="false" aria-keyshortcuts="/"><kbd aria-hidden="true">/</kbd>
 </form>
 <div class="bar">
 <p id="count" role="status" data-all="{said}">{said}</p>
-<p class="tags">{tags(often)}</p>
+{pager(number, last, tag)}
+<p class="tags">{tags(often).replace(f'/{tag}"', f'/{tag}" aria-current="true"')}</p>
 </div>
-<p id="none" hidden>Nothing found. <a href="/parts/#add">add yours</a></p>{"" if first else chr(10) + turn(number, last)}
-{rows(good[start:start + PAGE], "h2", f' id="all" data-from="{start}"')}
+<p id="none" hidden>Nothing found. <a href="/parts/#add">add yours</a></p>
+{rows(good[start:start + PAGE], "h2", f' id="all" data-page="{number}" data-last="{last}"')}
 <div id="end"></div>
-{turn(number, last, ' id="pages"' + " hidden" * (last == 1))}{add}
+{pager(number, last, tag)}{add}
 <dialog class="panel" aria-labelledby="name">
 <div class="bar"><button type="button" id="before">previous</button><button type="button" id="after">next</button><button type="button" id="close">close</button></div>
 <div id="inside"></div>
@@ -760,8 +807,8 @@ def build(out):
     found = {x["full"]: {"mark": card_mark(x), **{key: x[key] for key in KEEP}} for x in good}
     (out / "parts").mkdir(parents=True, exist_ok=True)
     (out / "parts/new.html").write_text(newest(good), "utf-8")  # the main page shows it: what people built
-    theirs, own = len(good), pieces()
-    good += own  # after the parts of people, never before
+    own = pieces()
+    good = sorted(good + own, key=lambda x: (x["name"], x["by"]))
     for part in own:
         (out / "parts" / part["full"]).mkdir(parents=True)
     tagged = {}
@@ -770,10 +817,14 @@ def build(out):
             tagged.setdefault(tag, []).append(number)
     for part in good:
         (out / "parts" / part["full"] / "index.html").write_text(one(part, good, tagged), "utf-8")
-    pages = max(1, -(-len(good) // PAGE))
-    (out / "parts/page").mkdir(exist_ok=True)  # there may be an owner with that name: their parts are folders in it, our pages files
-    for number in range(1, pages + 1):
-        (out / ("parts/index.html" if number == 1 else f"parts/page/{number}.html")).write_text(everything(good, number, pages), "utf-8")
+    often = sorted(tagged, key=lambda tag: (-len(tagged[tag]), tag))
+    for tag in (None, *often):
+        some = [good[x] for x in tagged[tag]] if tag else good
+        pages = max(1, -(-len(some) // PAGE))
+        for number in range(1, pages + 1):  # there may be owners called page and tag: their parts are folders there, our pages files
+            file = out / ("parts/index.html" if number == 1 and not tag else address(number, tag)[1:] + ".html")
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(everything(some, often[:12], number, pages, tag), "utf-8")
     (out / "parts/index.json").write_text(index(good), "utf-8")
     (out / "parts/build.json").write_text(json.dumps(found, separators=(",", ":")), "utf-8")  # for the next build
     (out / "parts/style.css").write_text(STYLE, "utf-8")
@@ -783,7 +834,7 @@ def build(out):
         shutil.copyfile(HERE / file, out / "parts" / Path(file).name)
     (out / "parts.txt").write_text(f"# owner/name | what it does | repository | tags | license | version | path. How to get or share one: {SITE}/parts/llms.txt\n" + "".join(
         " | ".join([x["full"], x["does"], x["repo"], ", ".join(x.get("tags", [])) or "no tags", x.get("license", "no license given"), " ".join(x["version"] or ["no version"]).strip(), x.get("path", "the whole repository")]) + "\n"
-        for x in good), "utf-8")
+        for x in sorted(good, key=lambda x: "source" in x)), "utf-8")  # for agents: the pieces of Mono after what people built
     there = {x["full"] for x in good}
     (out / "_redirects").write_text("".join(f"/parts/{old}{end} /parts/{new}/ 301\n" for old, new in OLD.items() if new in there for end in ("", "/"))
                                     + "/parts/monolith /parts/?q=%23base 302\n/parts/monolith/ /parts/?q=%23base 302\n" * bool(own), "utf-8")
@@ -804,7 +855,7 @@ def build(out):
 /parts/llms.txt
   Content-Type: text/plain; charset=utf-8
 """, "utf-8")
-    print(f"{theirs} parts, {len(own)} base")
+    print(f"{len(good)} parts")
 
 
 if __name__ == "__main__":

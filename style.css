@@ -98,9 +98,7 @@ tr > :first-child { position: sticky; left: 0; background: white; padding-left: 
 .by p { margin-top: .2rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .small { font-size: 1rem; color: #555 }
 .list .word .icon { width: 3.25rem; height: 3.25rem }
-.list > :not(.base) + .base { margin-top: 2.5rem }
-.list > :not(.base) + .base::after { content: ""; position: absolute; inset: 0 .75rem auto; border-top: 1px solid #bbb }
-.pages { display: flex; gap: 1.75rem }
+.pages { flex-wrap: wrap; gap: 0 .9rem; margin: 0 auto 1rem 0 }
 .owner { font-weight: normal; color: #555 }
 .card { position: relative }
 .card h2, .card h3 { margin: .75rem 0 .25rem; font-size: 1.375rem; overflow-wrap: anywhere }
@@ -157,8 +155,6 @@ dd { margin: 0 0 .75rem; overflow-wrap: anywhere }
   .list .what h2, .list .what h3 { grid-area: 1 / 2; align-self: end; font-size: 1.125rem }
   .by { grid-area: 1 / 3; align-self: end }
   .by p { display: none }
-  .base .by code { display: none }
-  .base .by p, .base .by p code { display: block; margin: 0 }
   .list .word .icon { width: 2.5rem; height: 2.5rem }
 }
 @media (max-width: 30rem) { body { padding: 0 1rem } .whole { font-size: calc((100vw - 2rem) / 3.04) } .name { font-size: 5.5rem } nav { gap: 1.1rem } button { width: 8rem } }

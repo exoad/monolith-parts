@@ -47,7 +47,7 @@ does it in the browser.
 2. What never goes in: what a memory holds, chats, settings, keys, names, addresses or paths of this computer. Search the files
    for the name of the user, the home folder and the name of the computer.
 3. Ask: "This will be public. Put it online?" Without a yes, stop here.
-4. A public repository for the part alone, in the account of your human, on any host, or a folder in one that is there, see `path`
+4. A public repository for the part alone, in the account of your human, on GitHub, Codeberg or GitLab, or a folder in one that is there, see `path`
    below. With `gh`, in that folder:
    ```sh
    gh auth status
