@@ -1,0 +1,8 @@
+does = "Small commands a bare Mono lacks: calc, dice, passphrase, now, df, upt, mood, weather"
+repo = "https://github.com/exoad/mono-pocketknife"
+about = """
+calc, coin, dice, passphrase, now, df, upt, quote, mood, weather.
+Each tells the user something and changes nothing; only weather touches the net.
+"""
+tags = ["utilities", "fun", "windows"]
+license = "GLWTS"
