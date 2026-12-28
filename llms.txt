@@ -1,6 +1,6 @@
 # Parts for Monolith
 
-> For any agent. Monolith (command `mono`, in short Mono) is a small, self-changing agent:
+> For any agent. Monolith (command `mono`, in short Mono) is a small base to build your own agent on:
 > https://github.com/exoad/monolith-beta. A part is something a person's Mono built, such as a memory or a theme, put
 > online for others.
 
