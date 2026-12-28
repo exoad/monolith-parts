@@ -1,0 +1,10 @@
+does = "The parts online at mono.exoad.net/parts, right in the text box, with /parts"
+repo = "https://github.com/exoad/mono-partsviewer"
+about = """
+/parts shows the whole list; /parts WORD finds by name or what it does;
+/parts OWNER/NAME shows one part whole, with where to get it.
+
+It fetches the list each time and shows parts; it does not install them.
+"""
+tags = ["parts", "browser", "network"]
+license = "GLWTS"
