@@ -20,27 +20,14 @@ SECONDS, AT_ONCE = 60, 32  # so long the repositories are asked, and so many at 
 NAV = (("/docs/", "docs"), ("/parts/", "parts"), ("https://github.com/exoad/monolith-beta", "github"), ("https://discord.gg/Xgvx7bgr6V", "discord"))
 SCRIPT = """
 const all = s => [...document.querySelectorAll(s)], q = document.querySelector("#q")
-const copy = b => {
-  const line = b.form.nextElementSibling, text = line.textContent
-  let timer
+const copy = b => {  // a line in a field, or the code of a piece
   b.hidden = false
   b.onclick = async () => {
-    const good = await navigator.clipboard.writeText(b.previousElementSibling.value).then(() => true, () => false)
-    line.innerHTML = '<span class="said"></span>'
-    line.firstChild.textContent = good ? "Copied. " + text : "Not copied. The browser did not allow it."
-    clearTimeout(timer)
-    timer = setTimeout(() => line.textContent = text, 5000)
-  }
-}
-const code = b => {
-  b.hidden = false
-  b.onclick = async () => {
-    b.textContent = await navigator.clipboard.writeText(b.parentElement.querySelector("code").textContent).then(() => "copied", () => "not copied")
+    b.textContent = await navigator.clipboard.writeText(b.form ? b.previousElementSibling.value : b.parentElement.querySelector("code").textContent).then(() => "copied", () => "not copied")
     setTimeout(() => b.textContent = "copy", 2000)
   }
 }
 all("[data-copy]").forEach(copy)
-all(".code button").forEach(code)
 if (!q) {  // the page of a part. It may have been opened as a panel before a reload: then the way back needs the list
   const here = location.pathname
   onpopstate = () => location.pathname !== here && location.reload()
@@ -123,7 +110,7 @@ if (q) {
       return everything().then(() => mine === turn && show(n, scrollY === from ? y : undefined), () => {
         if (mine !== turn) return
         placed = true
-        if (w.length) count.textContent = "The list did not load. Type again."
+        if (w.length) count.textContent = "Not loaded. Type again."
       })
     }
     found = w.length ? search(w) : index.slice(+list.dataset.from)
@@ -241,7 +228,6 @@ if (q) {
     document.title = name + " · Parts · Monolith"
     inside.replaceChildren(document.importNode(page, true))
     inside.querySelectorAll("[data-copy]").forEach(copy)
-    inside.querySelectorAll(".code button").forEach(code)
     panel.querySelector("#third").hidden = base(li)
     was?.classList.remove("on")
     li.classList.add("on")
@@ -298,7 +284,7 @@ if (q) {
     if (to) link(to).focus()
     else if (event.key === "ArrowUp") q.focus()
   }
-  list.addEventListener("focusin", () => key.textContent = "arrows move, Enter opens")
+  list.addEventListener("focusin", () => key.textContent = "arrows, Enter")
   list.addEventListener("focusout", () => key.textContent = "/")
   q.onfocus = () => { everything().catch(() => {}) }
   q.oninput = () => {
@@ -399,11 +385,11 @@ def mark(text):
     return hashlib.sha256(text.encode()).hexdigest()[:8]
 
 
-def page(path, title, about, body, third=True, whole=False):
-    """whole: with the style and the script in it, for the page that people see first. The others share two files."""
+def page(path, title, about, body, third=True, whole=False, here=False):
+    """here: a page of the list, so the word for the list is no way back. whole: with the style and the script in it, for the page that people see first. The others share two files."""
     style = f"<style>{STYLE}</style>" if whole else f'<link rel="stylesheet" href="/parts/style.css?{mark(STYLE)}">'
     script = f"<script>{SCRIPT}</script>" if whole else f'<script src="/parts/script.js?{mark(SCRIPT)}"></script>'
-    links = "".join(f'<a href="{to}"{" aria-current=true" * (to == "/parts/")}>{word}</a>' for to, word in NAV)
+    links = "".join(f'<a href="{to}"{" aria-current=true" * (here and to == "/parts/")}>{word}</a>' for to, word in NAV)
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -426,7 +412,7 @@ def page(path, title, about, body, third=True, whole=False):
 </main>
 <footer>
 {f'<p class="all"><small>{THIRD}</small></p>' if third else ""}
-<p>For agents: <a href="/parts/llms.txt">the steps</a>, <a href="/parts.txt">the list</a></p>
+<p>For agents: <a href="/parts/llms.txt">steps</a>, <a href="/parts.txt">list</a></p>
 <p><i>site made with zero bullshit</i></p>
 </footer>
 {script}
@@ -443,10 +429,10 @@ def icon(part, size):
     return f'<img class="icon" src="/parts/{part["full"]}/{part["files"]["icon"]}" width="{size}" height="{size}" alt="" loading="lazy">' if "icon" in part["files"] else ""
 
 
-def ask(sentence, then):
+def ask(sentence):
     """The button only works with the script, which shows it."""
-    return (f'<form>\n<input readonly value="{e(sentence)}" aria-label="Sentence for your Mono">\n'
-            f'<button type="button" data-copy hidden>copy</button>\n</form>\n<p role="status">{then}</p>')
+    return (f'<p>Tell your Mono</p>\n<form>\n<input readonly value="{e(sentence)}" aria-label="Prompt">\n'
+            f'<button type="button" data-copy hidden>copy</button>\n</form>')
 
 
 def get(part):
@@ -612,20 +598,20 @@ def newest(good):
 def article(part):
     """All about one part: for its page, and the list takes it from there for the panel."""
     mine, own = [x for x in part.get("tags", []) if x not in BADGES], "source" in part
-    picture = f'<a href="/parts/{part["full"]}/{part["files"]["picture"]}" aria-label="The whole picture">{shot(part)}</a>' if "picture" in part["files"] else shot(part)
-    facts = [("license", e(part.get("license", "no license given")))]
+    picture = f'<a href="/parts/{part["full"]}/{part["files"]["picture"]}" aria-label="Picture">{shot(part)}</a>' if "picture" in part["files"] else shot(part)
+    facts = [("license", e(part.get("license", "none given")))]
     if part["version"]:
         said, day = part["version"]
         facts.append(("version", f"{badges(part)} <code>{e(said)}</code>".strip() + (f" {date.fromisoformat(day).day} {date.fromisoformat(day):%B %Y}" if day else "")))
     facts += [("site", link(part["site"]))] if "site" in part else []
     facts += [("tags", f'<span class="tags">{tags(mine)}</span>')] if mine else []
     about = f'<p class="about">{e(part["about"])}</p>\n' if "about" in part else ""
-    zipped = f'\n<li><a href="{e(part["zip"])}" rel="nofollow ugc noopener">Download</a> the zip{" of the whole repository" * ("path" in part)}</li>' if part["zip"] else ""
+    zipped = f'\n<span><a href="{e(part["zip"])}" rel="nofollow ugc noopener">zip</a>{" whole repository" * ("path" in part)}</span>' if part["zip"] else ""
     where = inside(part["repo"], part.get("path", ""))
-    there = "where the code is" if where != part["repo"] or "path" not in part else f"the code is in <code>{e(part['path'])}</code>"
+    place, folder = host(part["repo"]), f' <code>{e(part["path"])}</code>' if "path" in part and not own else ""
     if own:
         lines = part["source"].rstrip("\n").split("\n")
-        about = (f'<div class="code"><button type="button" hidden>copy</button><div class="lines" tabindex="0" role="region" aria-label="The code of {part["full"]}">\n'
+        about = (f'<div class="code"><button type="button" data-copy hidden>copy</button><div class="lines" tabindex="0" role="region" aria-label="Code">\n'
                  f'<pre aria-hidden="true">{chr(10).join(map(str, range(1, len(lines) + 1)))}</pre><pre><code>{colored(chr(10).join(lines))}</code></pre>\n</div></div>\n')
     return f"""<article{"" if own else ' class="two part"'}>
 {"" if own else f"<div>{picture}</div>"}
@@ -635,13 +621,10 @@ def article(part):
 <dl class="facts">
 {"".join(f"<div><dt>{key}</dt><dd>{value}</dd></div>" for key, value in facts)}
 </dl>
-<h2>Get it</h2>
-<ul class="ways">
-<li>Tell your Mono
-{ask(get(part), "Paste into your Mono.")}
-<p><small>No Mono yet? <a href="/">Set up Monolith</a> first, then type <code>mono</code> in a terminal.</small></p></li>
-<li><a href="{e(where)}" rel="nofollow ugc noopener">Go to {e(host(part["repo"]))}</a>, {there}</li>{zipped}
-</ul>
+<div class="ways">
+{ask(get(part))}
+<p><span><a href="{e(where)}" rel="nofollow ugc noopener">{"github" if place == "GitHub" else e(place)}</a>{folder}</span>{zipped}</p>
+</div>
 </div>
 {about}</article>"""
 
@@ -651,8 +634,8 @@ def one(part, good, tagged):
     name = part["full"]
     same = Counter(x for tag in set(part.get("tags", [])) - set(BADGES) for x in tagged[tag] if good[x] is not part)
     near = [good[x] for x in sorted(same, key=lambda x: (-same[x], x))[:3]]
-    more = '\n<section>\n<h2>More with the same tags</h2>\n' + rows(near) + "\n</section>" if near else ""
-    return page(f"parts/{name}/", f"{name} · Parts · Monolith", part["does"], f'<p><a href="/parts/">All parts</a></p>\n{article(part)}{more}', "source" not in part)
+    more = '\n<section>\n<h2>Same tags</h2>\n' + rows(near) + "\n</section>" if near else ""
+    return page(f"parts/{name}/", f"{name} · Parts · Monolith", part["does"], f"{article(part)}{more}", "source" not in part)
 
 
 def address(number):
@@ -675,27 +658,27 @@ def everything(good, number, last):
     title = "Parts" if first else f"Parts, page {number}"
     head = f"""<div class="head">
 <h1 class="name">Parts</h1>
-<p class="text"><a href="/">Monolith</a> is a self-changing agent for the terminal. Parts are what other people's Monos built. Open one, give it to yours. Or <a href="#add">add yours</a>.</p>
+<p class="text">Things other people's Monos built. <a href="#add">add yours</a></p>
 </div>""" if first else '<h1 class="name">Parts</h1>'
     add = f"""
 <section class="two how" id="add">
 <h2>Add yours</h2>
 <div>
-<p>Did your Mono build something good? Say this, with the name of the part:</p>
-{ask(f"Share my NAME part. Follow {SITE}/parts/llms.txt", "Paste into your Mono. Nothing becomes public without your yes.")}
-<p>Or by hand, <a href="{LIST}">on GitHub</a>.</p>
+{ask(f"Share my NAME part. Follow {SITE}/parts/llms.txt")}
+<p>Nothing becomes public without your yes.</p>
+<p><a href="{LIST}">by hand</a></p>
 </div>
 </section>""" if first else ""
-    return page(address(number).removeprefix("/"), f"{title} · Monolith", "Things other people's Monos built, for yours.", f"""{head}
+    return page(address(number).removeprefix("/"), f"{title} · Monolith", "Things other people's Monos built.", f"""{head}
 <form class="search" role="search" hidden>
-<label class="unseen" for="q">Search parts</label>
+<label class="unseen" for="q">Search</label>
 <input id="q" type="search" placeholder="Search" autocomplete="off" autocapitalize="none" spellcheck="false" aria-keyshortcuts="/"><kbd aria-hidden="true">/</kbd>
 </form>
 <div class="bar">
 <p id="count" role="status" data-all="{said}">{said}</p>
 <p class="tags">{tags(often)}</p>
 </div>
-<p id="none" hidden>Nobody has built that yet. Tell your Mono to, then <a href="/parts/#add">add the part</a>.</p>{"" if first else chr(10) + turn(number, last)}
+<p id="none" hidden>Nothing found. <a href="/parts/#add">add yours</a></p>{"" if first else chr(10) + turn(number, last)}
 {rows(good[start:start + PAGE], "h2", f' id="all" data-from="{start}"')}
 <div id="end"></div>
 {turn(number, last, ' id="pages"' + " hidden" * (last == 1))}{add}
@@ -703,7 +686,7 @@ def everything(good, number, last):
 <div class="bar"><button type="button" id="before">previous</button><button type="button" id="after">next</button><button type="button" id="close">close</button></div>
 <div id="inside"></div>
 <p id="third"><small>{THIRD}</small></p>
-</dialog>""", whole=first)
+</dialog>""", whole=first, here=True)
 
 
 def build(out):
@@ -738,7 +721,7 @@ def build(out):
     (out / "parts/build.json").write_text(json.dumps(found, separators=(",", ":")), "utf-8")  # for the next build
     (out / "parts/style.css").write_text(STYLE, "utf-8")
     (out / "parts/script.js").write_text(SCRIPT, "utf-8")
-    (out / "404.html").write_text(page("parts/", "404 · Parts · Monolith", "Not here.", '<h1 class="name">404</h1>\n<p><a href="/parts/">All parts</a></p>'), "utf-8")
+    (out / "404.html").write_text(page("parts/", "404 · Parts · Monolith", "Not here.", '<h1 class="name">404</h1>'), "utf-8")
     for file in ("llms.txt", "font/parts.woff2", "font/OFL.txt"):
         shutil.copyfile(HERE / file, out / "parts" / Path(file).name)
     (out / "parts.txt").write_text(f"# owner/name | what it does | repository | tags | license | version | path. How to get or share one: {SITE}/parts/llms.txt\n" + "".join(

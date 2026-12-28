@@ -138,12 +138,9 @@ html:has(.panel[open]) { overflow: hidden }
 .facts { display: flex; flex-wrap: wrap; gap: 0 2rem }
 .facts div { display: flex; gap: .5rem }
 .facts dd { margin: 0 }
-.ways { padding: 0; list-style: none }
-.ways { margin: 0 0 .75rem }
-.ways li { padding: .7rem 0; border-top: 1px solid #bbb }
-.ways form, .ways p { margin: .5rem 0 0 }
+.ways p { margin: 0 0 .5rem }
+.ways form + p { display: flex; flex-wrap: wrap; gap: 0 1.75rem }
 .ways button { width: 6rem }
-.said { background: #fe8 }
 .two { display: grid; gap: 0 3rem }
 ::highlight(hit) { background: #fe8; color: black }
 .how + .how { margin-top: 2rem }
