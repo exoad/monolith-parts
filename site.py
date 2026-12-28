@@ -37,6 +37,8 @@ if (tagged) location.replace("/parts/?q=%23" + tagged[1] + (tagged[2] ? "&page="
 else if (!q) {  // the page of a part. It may have been opened as a panel before a reload: then the way back needs the list
   const here = location.pathname
   onpopstate = () => location.pathname !== here && location.reload()
+  if (/^\\/parts\\/page\\/\\d+$/.test(here)) fetch("/parts/").then(got => got.text()).then(text =>  // more pages than there are
+    location.replace("/parts/page/" + new DOMParser().parseFromString(text, "text/html").querySelector("#all").dataset.last))
 } else {
   const plain = s => s.normalize("NFKD").replace(/\\p{M}/gu, "").toLowerCase(), size = SIZE_OF_PAGE
   const flat = s => plain(s).replace(/[-_]/g, "")
@@ -45,7 +47,7 @@ else if (!q) {  // the page of a part. It may have been opened as a panel before
   const link = li => li.querySelector("a"), full = li => link(li).textContent
   const made = new Map([...list.children].map(li => [full(li), li]))  // every row there is, by its full name
   const words = () => plain(q.value).split(/\\s+/).filter(Boolean), asked = () => new URLSearchParams(location.search).get("q")?.trim() || ""
-  const asks = () => +(new URLSearchParams(location.search).get("page") || (location.pathname.match(/page\\/(\\d+)$/) || [])[1] || 1)  // which page of it
+  const asks = () => Math.max(1, Math.trunc(new URLSearchParams(location.search).get("page") || (location.pathname.match(/page\\/(\\d+)$/) || [])[1])) || 1  // which page of it
 
   // all parts, for the search: one file, fetched when somebody wants to search
   const known = new Map()  // each tag, the most frequent first, and how many parts have it
@@ -190,33 +192,74 @@ else if (!q) {  // the page of a part. It may have been opened as a panel before
     if (to && made.get(to.row)?.isConnected) scrollBy(0, made.get(to.row).getBoundingClientRect().top - to.top)
     turned()
     look()
+    if (n !== at && found) save()  // there are not so many pages
   }
 
-  // the numbers above and below the list, as pager() in site.py makes them
-  const seen = () => [...list.children].findLast(li => li.getBoundingClientRect().top < innerHeight / 2) || list.firstElementChild
+  // the numbers above and below the list, as pager() in site.py makes them, and the page that is seen as a field. Both are drawn from `now`
+  let now = own, drawn = ""
+  const loaded = () => upto >= last() || upto - at >= MOST - 1  // scrolling brings no more rows
+  // the last row that begins above a line. The line is the middle of the window, and moves to its edge at both ends of the page: there the
+  // first and the last page count, however short they are
+  const seen = () => {
+    const half = innerHeight / 2, left = document.documentElement.scrollHeight - innerHeight - scrollY
+    const line = scrollY < half ? scrollY : loaded() && left < half ? innerHeight - left : half
+    return [...list.children].findLast(li => li.getBoundingClientRect().top < line) || list.firstElementChild
+  }
   const here = () => Math.min(upto, at + Math.max(0, Math.floor([...list.children].indexOf(seen()) / size)))
-  let drawn = ""
-  const turned = () => {
-    const now = here(), end = last(), some = [...new Set([1, now - 1, now, now + 1, end])].filter(n => n > 0 && n <= end), all_ = []
-    for (const n of some) {
-      const gap = n - (all_.at(-1) ?? 0) - 1
-      if (gap) all_.push(gap === 1 ? n - 1 : "…")
-      all_.push(n)
+  const within = text => {  // the page that somebody means, or nothing
+    const n = Math.trunc(text.trim() ? +text : NaN)
+    return Number.isNaN(n) ? null : Math.max(1, Math.min(n, last()))
+  }
+  const visit = n => {  // without a search a page is an address like any other
+    if (!words().length) return location.assign(address(n))
+    show(n)
+    keep("pushState")
+    top()
+    up()
+  }
+  const fields = all(".pages").map(place => {
+    const field = el("input")
+    field.inputMode = "numeric"
+    field.autocomplete = "off"
+    const back = () => { field.value = now }
+    field.onfocus = () => requestAnimationFrame(() => field.select())
+    field.onblur = () => { back(); drawn = ""; turned() }
+    field.onkeydown = event => {
+      const by = { ArrowUp: 1, ArrowDown: -1 }[event.key], n = within(field.value)
+      if (event.key === "Escape") back(), field.select()
+      else if (by) field.value = within(String((n ?? now) + by)), field.select()
+      else if (event.key === "Enter") {
+        back()
+        field.blur()
+        if (n && n !== now) visit(n)
+      } else return
+      event.preventDefault()
     }
-    if (drawn === (drawn = address(0) + all_ + " " + now)) return
+    return [place, field]
+  })
+  const turned = () => {
+    if (fields.some(x => x[1] === document.activeElement)) return  // somebody types a number
+    now = here()
+    const end = last(), numbers = []
+    for (const n of [...new Set([1, now - 1, now, now + 1, end])].filter(n => n > 0 && n <= end)) {
+      const gap = n - (numbers.at(-1) ?? 0) - 1
+      if (gap) numbers.push(gap === 1 ? n - 1 : "…")
+      numbers.push(n)
+    }
+    if (drawn === (drawn = [address(0), now, ...numbers].join(" "))) return
     const to = (n, text = n) => {
-      if (n === now && text === n) {
-        const it = el("b", "", n)
-        it.setAttribute("aria-current", "page")
-        return it
-      }
       const a = el("a", "", text)
       a.href = address(n)
       return a
     }
-    for (const x of all(".pages")) {
-      x.hidden = end < 2
-      if (!x.contains(document.activeElement)) x.replaceChildren(...now > 1 ? [to(now - 1, "previous")] : [], ...all_.map(n => n === "…" ? n : to(n)).map(x => el("span", "", x)), ...now < end ? [to(now + 1, "next")] : [])
+    for (const [place, field] of fields) {
+      const on = place.contains(document.activeElement) && document.activeElement.textContent
+      field.value = now
+      field.style.width = `calc(${String(end).length}ch + 1rem)`
+      field.setAttribute("aria-label", "page, of " + end)
+      place.hidden = end < 2
+      place.replaceChildren(...now > 1 ? [to(now - 1, "previous")] : [], ...numbers.map(n => n === now ? field : el("span", "", n === "…" ? n : to(n))), ...now < end ? [to(now + 1, "next")] : [])
+      if (on) ([...place.querySelectorAll("a")].find(a => a.textContent === on) || place.querySelector("a")).focus({ preventScroll: true })
     }
   }
 
@@ -238,7 +281,7 @@ else if (!q) {  // the page of a part. It may have been opened as a panel before
     mark()
   })().finally(() => busy = null)
   const eye = new IntersectionObserver(seen => {
-    if (seen.at(-1).isIntersecting && upto < last() && upto - at < MOST - 1 && !halt) more().then(look, () => {})  // it did not come: the numbers are still there
+    if (seen.at(-1).isIntersecting && !loaded() && !halt) more().then(look, () => {})  // it did not come: the numbers are still there
   }, { rootMargin: "0px 0px 800px" })
   let halt = !!location.hash, was = scrollY  // somebody went to "Add yours", below the list: no more rows before they scroll up
   onhashchange = () => { halt = !!location.hash; was = scrollY }
@@ -250,13 +293,14 @@ else if (!q) {  // the page of a part. It may have been opened as a panel before
     clearTimeout(resting)
     if (part() || asked() !== q.value.trim() || words().length && !found) return
     turned()
-    const li = seen(), to = address(here())
+    const li = seen(), to = address(now)
     history.replaceState(li && scrollY ? { row: full(li), top: li.getBoundingClientRect().top } : {}, "", to + location.hash)
   }
   history.scrollRestoration = "manual"
   onscroll = () => {
     if (halt && scrollY < was) halt = false, look()
     was = scrollY
+    turned()
     clearTimeout(resting)
     resting = setTimeout(save, 200)
   }
@@ -279,7 +323,7 @@ else if (!q) {  // the page of a part. It may have been opened as a panel before
     if (panel.open) aside(() => panel.close())
     clearTimeout(timer)
     typing = 0
-    if (!asked() && (n < plainly.at || n > plainly.upto)) return location.reload()  // rows that are not here
+    if (!asked() && (n < plainly.at || n > plainly.upto)) return location.replace(address(Math.min(n, +list.dataset.last)))  // rows that are not here
     if (first || asked() !== q.value.trim() || n < at || n > upto) {
       q.value = asked()
       show(n, to)
@@ -414,11 +458,7 @@ else if (!q) {  // the page of a part. It may have been opened as a panel before
     const number = event.target.closest(".pages a")
     if (number && words().length) {  // without a search it is a link like any other
       event.preventDefault()
-      show(+new URL(number.href).searchParams.get("page") || 1)
-      keep("pushState")
-      top()
-      up()
-      return
+      return visit(+new URL(number.href).searchParams.get("page") || 1)
     }
     const a = event.target.closest(".bar .tags a")
     if (!a) return
