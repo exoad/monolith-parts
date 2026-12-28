@@ -37,8 +37,10 @@ if (tagged) location.replace("/parts/?q=%23" + tagged[1] + (tagged[2] ? "&page="
 else if (!q) {  // the page of a part. It may have been opened as a panel before a reload: then the way back needs the list
   const here = location.pathname
   onpopstate = () => location.pathname !== here && location.reload()
-  if (/^\\/parts\\/page\\/\\d+$/.test(here)) fetch("/parts/").then(got => got.text()).then(text =>  // more pages than there are
-    location.replace("/parts/page/" + new DOMParser().parseFromString(text, "text/html").querySelector("#all").dataset.last))
+  if (/^\\/parts\\/page\\/\\d+$/.test(here)) fetch("/parts/").then(got => got.text()).then(text => {  // more pages than there are
+    const last = +new DOMParser().parseFromString(text, "text/html").querySelector("#all").dataset.last
+    location.replace(last > 1 ? "/parts/page/" + last : "/parts/")
+  })
 } else {
   const plain = s => s.normalize("NFKD").replace(/\\p{M}/gu, "").toLowerCase(), size = SIZE_OF_PAGE
   const flat = s => plain(s).replace(/[-_]/g, "")
@@ -801,8 +803,8 @@ def everything(good, often, number, last, tag=None):
     title += f", page {number}" * (number > 1)
     head = f"""<div class="head">
 <h1 class="name">Parts</h1>
-<p class="text">Every piece of Mono, and what others built. <a href="#add">add yours</a></p>
-</div>""" if first else f'<h1 class="name">Parts</h1>\n<p><a href="/parts/">All parts</a></p>' if tag else '<h1 class="name">Parts</h1>'
+<p class="text">Things other people's Monos built. <a href="#add">add yours</a></p>
+</div>""" if first else '<h1 class="name">Parts</h1>'
     add = f"""
 <section class="two how" id="add">
 <h2>Add yours</h2>
@@ -812,7 +814,7 @@ def everything(good, often, number, last, tag=None):
 <p><a href="{LIST}">by hand</a></p>
 </div>
 </section>""" if first else ""
-    return page(address(number, tag).removeprefix("/"), f"{title} · Monolith", "Every piece of Mono, and what others built.", f"""{head}
+    return page(address(number, tag).removeprefix("/"), f"{title} · Monolith", "Things other people's Monos built.", f"""{head}
 <form class="search" role="search" hidden>
 <label class="unseen" for="q">Search</label>
 <input id="q" type="search" placeholder="Search" autocomplete="off" autocapitalize="none" spellcheck="false" aria-keyshortcuts="/"><kbd aria-hidden="true">/</kbd>
@@ -830,7 +832,7 @@ def everything(good, often, number, last, tag=None):
 <div class="bar"><button type="button" id="before">previous</button><button type="button" id="after">next</button><button type="button" id="close">close</button></div>
 <div id="inside"></div>
 <p id="third"><small>{THIRD}</small></p>
-</dialog>""", whole=first, here=True)
+</dialog>""", whole=first, here=not tag)
 
 
 def build(out):
@@ -846,8 +848,8 @@ def build(out):
     ask_all(good, out)
     found = {x["full"]: {"mark": card_mark(x), **{key: x[key] for key in KEEP}} for x in good}
     (out / "parts").mkdir(parents=True, exist_ok=True)
-    (out / "parts/new.html").write_text(newest(good), "utf-8")  # the main page shows it: what people built
-    own = pieces()
+    (out / "parts/new.html").write_text(newest(good), "utf-8")  # for the main page
+    theirs, own = good, pieces()  # the list has what people built, the newest first; the search, the tags and the agents have all
     good = sorted(good + own, key=lambda x: (x["name"], x["by"]))
     for part in own:
         (out / "parts" / part["full"]).mkdir(parents=True)
@@ -859,7 +861,7 @@ def build(out):
         (out / "parts" / part["full"] / "index.html").write_text(one(part, good, tagged), "utf-8")
     often = sorted(tagged, key=lambda tag: (-len(tagged[tag]), tag))
     for tag in (None, *often):
-        some = [good[x] for x in tagged[tag]] if tag else good
+        some = [good[x] for x in tagged[tag]] if tag else theirs
         pages = max(1, -(-len(some) // PAGE))
         for number in range(1, pages + 1):  # there may be owners called page and tag: their parts are folders there, our pages files
             file = out / ("parts/index.html" if number == 1 and not tag else address(number, tag)[1:] + ".html")
@@ -875,9 +877,10 @@ def build(out):
     (out / "parts.txt").write_text(f"# owner/name | what it does | repository | tags | license | version | path. How to get or share one: {SITE}/parts/llms.txt\n" + "".join(
         " | ".join([x["full"], x["does"], x["repo"], ", ".join(x.get("tags", [])) or "no tags", x.get("license", "no license given"), " ".join(x["version"] or ["no version"]).strip(), x.get("path", "the whole repository")]) + "\n"
         for x in sorted(good, key=lambda x: "source" in x)), "utf-8")  # for agents: the pieces of Mono after what people built
-    there = {x["full"] for x in good}
+    there, pages = {x["full"] for x in good}, max(1, -(-len(theirs) // PAGE))
     (out / "_redirects").write_text("".join(f"/parts/{old}{end} /parts/{new}/ 301\n" for old, new in OLD.items() if new in there for end in ("", "/"))
-                                    + "/parts/monolith /parts/?q=%23base 302\n/parts/monolith/ /parts/?q=%23base 302\n" * bool(own), "utf-8")
+                                    + "/parts/monolith /parts/tag/base 302\n/parts/monolith/ /parts/tag/base 302\n" * bool(own)
+                                    + "".join(f"/parts/page/{n} /parts/ 302\n" for n in range(pages + 1, 5)), "utf-8")  # there were four pages once
     (out / "_headers").write_text(f"""/*
   Content-Security-Policy: default-src 'none'; script-src 'self' {sha(SCRIPT)}; style-src 'self' {sha(STYLE)}; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
